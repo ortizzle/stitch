@@ -126,6 +126,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => go('kid', { kid: 'river' })); await p.click('.list .item >> nth=0'); await p.waitForTimeout(150);
   ok(await p.locator('.modal-box >> text=Mark done for River').count() + await p.locator('.modal-box >> text=Save the amount').count() === 1, 'tapping a task in her view opens the override sheet');
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  // Other apps open in their own tab
+  await p.evaluate(() => { PARENT_UNLOCKED = false; Local.set('me', 'sedona'); go('me'); });
+  ok(await p.$$eval('a.item', as => as.length > 0 && as.every(a => a.target === '_blank' && a.rel === 'noopener')), 'app links open in a new tab');
+  await p.evaluate(() => go('today'));
+  ok(await p.$$eval('a[href*="../"]', as => as.every(a => a.target === '_blank')), 'every link on Today to another app opens in a new tab');
+  // Tutoring earns points for respect and effort
+  const tp = await p.evaluate(() => [tutorPts({ respect: 'great', effort: 'strong' }), tutorPts({ respect: 'ok', effort: 'ok' }), tutorPts({ respect: 'needs work', effort: 'low' })]);
+  ok(JSON.stringify(tp) === '[25,10,0]', 'tutoring: great+strong 25, OK+OK 10, needs work+low 0');
+  // Report: a category opens its tasks; timed tasks show a trend and a chart
+  await p.evaluate(() => { const n = Date.now(); [50, 46, 44, 34, 30, 28].forEach((m, i) => put({ id: 'tm' + i, type: 'inst', kind: 'extra', kid: 'river', title: 'Fold laundry', merit: 10, date: AZ.today(), status: 'verified', verified: true, startedAt: n - (7 - i) * 86400e3, finishedAt: n - (7 - i) * 86400e3 + m * 60e3, took: m, earned: 10 })); Local.set('me', 'chris'); go('report'); });
+  await p.waitForTimeout(200);
+  ok(await p.locator('button:has-text("Fold laundry") >> text=↓ faster').count() === 1, 'timing list shows Fold laundry getting faster');
+  await p.click('button:has-text("Fold laundry")'); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box svg[role="img"] path').count() === 6 && await p.locator('.modal-box >> text=Every time, newest first').count() === 1, 'timing sheet draws a bar per time and lists them');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  await p.click('table.rep tr[role="button"] >> nth=0'); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box .list .item').count() > 0, 'tapping a report category lists exactly what was done');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

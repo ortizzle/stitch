@@ -144,7 +144,7 @@ body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-we
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v5 · school card, apps, parent overrides';
+const APP_VERSION = 'v6 · new tabs, report details, tutoring points';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -295,7 +295,7 @@ const SLOTS = [
 ];
 const slotOf = id => SLOTS.find(s => s.id === id) || SLOTS[3];
 const CATS = { hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', extra: 'Extras', kind: 'Caught being kind' };
-const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5 };
+const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '' };
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
   { id: 'clean', name: 'Clean' }, { id: 'scrapbook', name: 'Sticker scrapbook' }, { id: 'pencil', name: 'Colored pencil' }, { id: 'crochet', name: 'Crochet' },
@@ -414,7 +414,7 @@ function bank(kid) {
   let merit = 0, cents = 0, screen = 0; const lines = [];
   all('inst').forEach(r => { if (r.kid !== kid || !counts(r) || !r.earned) return; if (payKind(r) === 'usd') cents += r.earned; else merit += r.earned; lines.push({ at: r.finishedAt, label: r.title, amt: r.earned, kind: payKind(r), wait: r.status === 'done' && !r.verified }); });
   all('kudos').forEach(k => { if (k.kid !== kid) return; merit += k.amt; lines.push({ at: k.at, label: 'Caught being ' + k.trait + ' · ' + person(k.by).title, amt: k.amt, kind: 'merit' }); });
-  all('tutor').forEach(t => { if (t.kid !== kid || !t.bonus) return; merit += t.bonus; lines.push({ at: t.at, label: 'Great report from your tutor', amt: t.bonus, kind: 'merit' }); });
+  all('tutor').forEach(t => { if (t.kid !== kid || !t.bonus) return; merit += t.bonus; lines.push({ at: t.at, label: 'Tutoring report · respect ' + (t.respect === 'ok' ? 'OK' : t.respect) + ', effort ' + (t.effort === 'ok' ? 'OK' : t.effort), amt: t.bonus, kind: 'merit' }); });
   all('swap').forEach(s => { if (s.kid !== kid) return; merit -= s.merit; if (s.to === 'usd') cents += s.qty; else screen += s.qty; lines.push({ at: s.at, label: 'Swapped for ' + (s.to === 'usd' ? money(s.qty) : mins(s.qty) + ' screen time'), amt: -s.merit, kind: 'merit' }); });
   all('screen').forEach(b => { if (b.kid !== kid || b.status === 'no') return; screen -= b.mins; });
   all('adjust').forEach(a => { if (a.kid !== kid) return; if (a.kind === 'usd') cents += a.amt; else if (a.kind === 'screen') screen += a.amt; else merit += a.amt; lines.push({ at: a.at, label: (a.amt < 0 ? 'Taken off' : 'Added') + ' by ' + person(a.by).title + (a.reason ? ' · ' + a.reason : ''), amt: a.kind === 'screen' ? 0 : a.amt, kind: a.kind === 'usd' ? 'usd' : 'merit', screen: a.kind === 'screen' ? a.amt : 0 }); });
@@ -443,6 +443,7 @@ async function readIDB(name) {   // never creates a database: an empty one would
 const BRIDGE = { at: 0, study: {}, reading: {}, pack: {}, jar: {}, has: {}, school: null, note: null };
 const STUDY_APP = { adastra: { name: 'Ad Astra', path: '../ad-astra/' }, wayfinder: { name: 'Wayfinder', path: '../wayfinder/' } };
 // Deep links: each task opens the other app on the exact screen (shortcuts those apps already support)
+function openApp(href) { const w = window.open(href, '_blank', 'noopener'); if (!w) location.href = href; }   // its own tab; closing it lands back on Stitch
 function deepLink(r, kid) {
   const app = STUDY_APP[person(kid).study];
   if (r.auto === 'study' && app) return { href: app.path + '#thread', label: 'Open ' + app.name };
@@ -587,8 +588,8 @@ function schoolCard(kid) {
   if (note) { const first = note.split(/\n\s*\n/)[0]; card.appendChild(h('div', { class: 'small', style: 'line-height:1.45' }, richLine(first))); }
   if (sc && sc.tests.length) card.appendChild(h('div', { class: 'stack', style: 'gap:4px' }, sc.tests.slice(0, 3).map(t => h('div', { class: 'between small' }, h('span', { style: 'font-weight:600', text: t.title }), h('span', { class: 'muted', style: 'white-space:nowrap', text: testWhen(t.date) })))));
   const row = h('div', { class: 'row', style: 'flex-wrap:wrap' });
-  row.appendChild(h('a', { class: 'btn', style: 'flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none', href: app.path + '#thread' }, 'Continue studying ›'));
-  if (sc && sc.due) row.appendChild(h('a', { class: 'btn ghost', style: 'display:flex;align-items:center;text-decoration:none', href: app.path + '#growth' }, sc.due + ' to review'));
+  row.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'btn', style: 'flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none', href: app.path + '#thread' }, 'Continue studying ›'));
+  if (sc && sc.due) row.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'btn ghost', style: 'display:flex;align-items:center;text-decoration:none', href: app.path + '#growth' }, sc.due + ' to review'));
   card.appendChild(row);
   return card;
 }
@@ -600,6 +601,13 @@ function claimSheet(r, kid) {
     b.appendChild(h('button', { class: 'btn big', onclick: () => { const mn = parseInt(m.value, 10) || null; patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', claimed: true, claimMin: mn, finishedAt: Date.now(), earned: r.merit })); close(); render(); toast('Sent to Mom and Dad to confirm'); } }, 'Tell Mom and Dad'));
   });
 }
+function tutorKidCard(kid, date) {
+  if (!(TUTORING[kid] || []).includes(AZ.weekday(date))) return null;
+  const rep = get('tutor_' + kid + '_' + date), st = settings(), w = tutorWho();
+  if (rep) return h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)),
+    h('div', null, h('div', { style: 'font-weight:700', text: 'Tutoring report · +' + (rep.bonus || 0) }), h('div', { class: 'small', text: 'Respect: ' + (rep.respect === 'ok' ? 'OK' : rep.respect) + ' · Effort: ' + (rep.effort === 'ok' ? 'OK' : rep.effort) + (rep.note ? ' · “' + rep.note + '”' : '') })));
+  return h('div', { class: 'card small', style: 'line-height:1.45' }, h('b', { text: 'Tutoring today' + (st.tutorName ? ' with ' + st.tutorName : '') + '. ' }), 'Show respect and real effort and you earn up to +' + (st.tRespGreat + st.tEffStrong) + ': +' + st.tRespGreat + ' for great respect, +' + st.tEffStrong + ' for strong effort. Listen first, try ' + (st.tutorName || 'their') + (st.tutorName ? '’s' : '') + ' way, then ask.');
+}
 function expectSheet(r, kid) {
   const link = deepLink(r, kid);
   sheet(r.title, (b, close) => {
@@ -607,7 +615,7 @@ function expectSheet(r, kid) {
     if (r.note) b.appendChild(h('div', { class: 'note' }, h('b', { text: (r.from ? person(r.from).title + '’s' : 'A') + ' note' }), r.note));
     if (r.cat === 'school' && BRIDGE.school && BRIDGE.school.tests.length) b.appendChild(h('div', { class: 'card small' }, h('b', { text: 'Coming up: ' }), BRIDGE.school.tests.slice(0, 3).map(t => t.title + ' (' + testWhen(t.date) + ')').join(' · ')));
     if (r.signoff) b.appendChild(h('div', { class: 'small muted', text: 'Your tutor or Mom or Dad signs this off. The Merit counts once they do.' }));
-    if (link) b.appendChild(h('a', { class: 'btn ghost big', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: link.href }, link.label + ' ›'));
+    if (link) b.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'btn ghost big', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: link.href }, link.label + ' ›'));
     if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
     else {
       b.appendChild(h('div', { class: 'small muted', text: 'This one ticks itself when you finish in the app.' }));
@@ -630,6 +638,7 @@ KID_VIEWS.today = function (app) {
   const queue = nextUp(list).filter(r => !SKIP.has(r.id)), nx = queue[0] || nextUp(list)[0];
   if (nx) col.appendChild(nextCard(nx, kid));
   const sc = schoolCard(kid); if (sc) col.appendChild(sc);
+  const tc = tutorKidCard(kid, today); if (tc) col.appendChild(tc);
   // Open extras (first to take it)
   const ox = openExtras(kid);
   if (ox.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open extras · first to take it' })); ox.forEach(r => col.appendChild(extraCard(r, kid))); }
@@ -642,7 +651,7 @@ KID_VIEWS.today = function (app) {
     if (!items.length && !jar) return;
     col.appendChild(h('div', { class: 'eyebrow', text: sl.label }));
     const l = h('div', { class: 'list' }); items.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l);
-    if (jar) l.appendChild(h('a', { class: 'item', href: '../wonder-jar/?kid=' + kid, style: 'text-decoration:none;color:inherit' }, h('span', { class: 'dot' }), h('span', { class: 't' }, h('b', { text: "Tonight's happy thought" }), h('span', { text: 'Wonder Jar · just for you' })), h('span', { class: 'amt dim', text: '›' })));
+    if (jar) l.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'item', href: '../wonder-jar/?kid=' + kid, style: 'text-decoration:none;color:inherit' }, h('span', { class: 'dot' }), h('span', { class: 't' }, h('b', { text: "Tonight's happy thought" }), h('span', { text: 'Wonder Jar · just for you' })), h('span', { class: 'amt dim', text: '›' })));
   });
   if (weekly.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'This week' })); const l = h('div', { class: 'list' }); weekly.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l); }
   const done = list.filter(isDone);
@@ -706,7 +715,7 @@ function itemRow(r, kid) {
   return row;
 }
 function tapItem(r, kid) {
-  if (r.auto && !isDone(r)) { const link = deepLink(r, kid); if (link) location.href = link.href; return; }
+  if (r.auto && !isDone(r)) { const link = deepLink(r, kid); if (link) openApp(link.href); return; }
   if (isDone(r)) { if (r.auto_done || r.verified) return; sheet(r.title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Marked done at ' + AZ.clock(r.finishedAt) + '.' })); b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { undoTask(r); close(); render(); } }, 'Not done yet · undo')); }); return; }
   if ((r.steps && r.steps.length) || r.est || r.photo || r.status === 'started') { go('task', { id: r.id }); return; }
   if (r.how || r.signoff || r.note) { expectSheet(r, kid); return; }
@@ -853,7 +862,7 @@ function appsCard(id) {
   const keys = [person(id).study, 'pack', 'jar'].filter(Boolean);
   const l = h('div', { class: 'list' });
   keys.forEach(k => { const a = FAMILY_APPS[k], seen = BRIDGE.has[a.has];
-    l.appendChild(h('a', { class: 'item', href: a.path + (k === 'jar' ? '?kid=' + id : ''), style: 'text-decoration:none;color:inherit' },
+    l.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'item', href: a.path + (k === 'jar' ? '?kid=' + id : ''), style: 'text-decoration:none;color:inherit' },
       h('img', { src: a.path + 'icon.svg', alt: '', width: 40, height: 40, style: 'border-radius:10px;flex:none' }),
       h('span', { class: 't' }, h('b', { text: a.name }), h('span', { text: a.what })),
       h('span', { class: 'small', style: 'font-weight:700;white-space:nowrap;color:' + (seen ? 'var(--good)' : 'var(--muted)'), text: seen ? '✓ linked' : 'Open ›' }))); });
@@ -1072,18 +1081,21 @@ function notQuite(r) {
     b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified'].forEach(k => delete x[k]); x.status = 'open'; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); put(x); close(); render(); } }, 'Send it back'));
   });
 }
+function tutorPts(f) { const st = settings(); return (f.respect === 'great' ? st.tRespGreat : f.respect === 'ok' ? st.tRespOk : 0) + (f.effort === 'strong' ? st.tEffStrong : f.effort === 'ok' ? st.tEffOk : 0); }
+function tutorWho() { return settings().tutorName || 'your tutor'; }
 function tutorCard(kid, date) {
   const id = 'tutor_' + kid + '_' + date, cur = get(id) || {};
   const f = { work: cur.work || null, effort: cur.effort || null, respect: cur.respect || null };
   const card = h('div', { class: 'card stack', style: 'gap:10px' });
   const draw = () => {
     clear(card);
-    card.appendChild(h('b', { text: 'How did tutoring go? · ' + person(kid).name }));
+    card.appendChild(h('b', { text: 'How did tutoring go? · ' + person(kid).name + (settings().tutorName ? ' with ' + settings().tutorName : '') }));
+    card.appendChild(h('div', { class: 'small muted', text: 'Respect and effort earn her up to +' + (settings().tRespGreat + settings().tEffStrong) + '. Work done signs off homework.' }));
     [['work', 'Work done', ['yes', 'partly', 'no']], ['effort', 'Effort', ['strong', 'ok', 'low']], ['respect', 'Respect', ['great', 'ok', 'needs work']]].forEach(([k, label, opts]) => card.appendChild(h('div', { class: 'row' }, h('span', { class: 'small muted', style: 'width:76px', text: label }), h('div', { class: 'chips', style: 'flex:1' }, opts.map(o => h('button', { class: 'chip' + (f[k] === o ? ' on' : ''), style: 'flex:1', onclick: () => { f[k] = o; draw(); } }, o === 'ok' ? 'OK' : o[0].toUpperCase() + o.slice(1)))))));
     const note = h('input', { class: 'f', placeholder: 'Anything she said (optional)', value: cur.note || '' });
     card.appendChild(note);
     card.appendChild(h('button', { class: 'btn', disabled: !(f.work && f.effort && f.respect), onclick: () => {
-      put({ id, type: 'tutor', kid, date, work: f.work, effort: f.effort, respect: f.respect, note: note.value.trim(), by: me(), bonus: f.respect === 'great' ? settings().respect : 0, at: Date.now() });
+      put({ id, type: 'tutor', kid, date, work: f.work, effort: f.effort, respect: f.respect, note: note.value.trim(), by: me(), bonus: tutorPts(f), at: Date.now() });
       if (f.work === 'yes') { const hw = listFor(kid, date).find(r => r.taskId === 'task_homework'); if (hw) patch(hw.id, Object.assign({}, stripVirtual(hw), { signed: true, signedBy: 'tutor' })); }
       render(); toast('Report saved');
     } }, cur.work ? 'Update report' : 'Save report'));
@@ -1146,25 +1158,79 @@ function weekRows(kid, wk, end) {
   for (let d = wk; d <= end && d <= today; d = AZ.addDays(d, 1)) listFor(kid, d).forEach(r => { if (!out.some(x => x.id === r.id)) out.push(r); });
   return out;
 }
+function statusOf(r) {
+  if (excused(r)) return 'Excused' + (r.why ? ': ' + r.why : '');
+  if (r.status === 'rejected') return 'Sent back';
+  if (!isDone(r)) return r.kind === 'routine' && r.date < AZ.today() ? 'Missed' : 'Not done yet';
+  const how = r.auto_done ? 'by her app' : r.byParent ? 'marked by ' + person(r.byParent).title : r.claimed ? 'she said, without the app' + (r.verified ? '' : ' · not confirmed') : r.verified ? 'checked ✓' : 'self-checked';
+  return 'Done ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + ' · ' + how;
+}
+function catSheet(kid, rows, c) {
+  const list = rows.filter(r => (r.cat || 'extra') === c).sort((a, b) => (a.finishedAt ? AZ.dateKey(a.finishedAt) : a.date).localeCompare(b.finishedAt ? AZ.dateKey(b.finishedAt) : b.date) || a.title.localeCompare(b.title));
+  sheet(person(kid).name + ' · ' + (CATS[c] || c), (b) => {
+    const l = h('div', { class: 'list' });
+    list.forEach(r => { const d = isDone(r); l.appendChild(h('div', { class: 'item' }, h('span', { class: 'dot' + (d ? ' done' : '') , style: d ? '' : (excused(r) ? 'border-color:var(--edge)' : 'border-color:var(--warn)') }, d ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null),
+      h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: AZ.pretty(r.kind === 'weekly' && r.finishedAt ? AZ.dateKey(r.finishedAt) : r.date) + ' · ' + statusOf(r) })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: d ? fmtPay(r, r.earned || 0) : '' }))); });
+    if (!list.length) l.appendChild(h('div', { class: 'item muted', text: 'Nothing this week.' }));
+    b.appendChild(l);
+  });
+}
+// Timing: every timed task (Start → Finished) over time, with its trend
+function timesOf(kid) { const by = {}; all('inst').filter(r => r.kid === kid && r.took != null && r.finishedAt).sort((a, b) => a.finishedAt - b.finishedAt).forEach(r => (by[r.title] = by[r.title] || []).push(r)); return by; }
+function trendOf(list) {
+  if (list.length < 4) return null;
+  const last = list.slice(-3).map(r => r.took), prev = list.slice(-6, -3).map(r => r.took), avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const d = avg(last) - avg(prev), rel = d / Math.max(1, avg(prev));
+  return rel <= -0.1 ? { word: 'faster', arrow: '↓', good: true } : rel >= 0.1 ? { word: 'slower', arrow: '↑', good: false } : { word: 'steady', arrow: '→', good: null };
+}
+function timingList(kid) {
+  const by = timesOf(kid), titles = Object.keys(by); if (!titles.length) return null;
+  const wrap = h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'eyebrow', style: 'padding:6px 0 0', text: 'Timing · all time' }));
+  titles.forEach(tt => { const l = by[tt], a = l.reduce((s, r) => s + r.took, 0) / l.length, tr = trendOf(l);
+    wrap.appendChild(h('button', { class: 'item', style: 'border:1px solid var(--line);border-radius:12px', onclick: () => timingSheet(kid, tt) }, h('span', { class: 't' }, h('b', { text: tt }), h('span', { text: plural(l.length, 'time') + ' · ' + mins(a) + ' on average · last ' + mins(l[l.length - 1].took) })),
+      tr ? h('span', { class: 'small', style: 'font-weight:700;white-space:nowrap;color:' + (tr.good === true ? 'var(--good)' : tr.good === false ? 'var(--warn)' : 'var(--muted)'), text: tr.arrow + ' ' + tr.word }) : h('span', { class: 'small muted', text: '›' }))); });
+  return wrap;
+}
+function timingSheet(kid, title) {
+  const list = timesOf(kid)[title] || [], show = list.slice(-12), tr = trendOf(list);
+  sheet(title, (b) => {
+    b.appendChild(h('div', { class: 'small muted', text: person(kid).name + ' · ' + plural(list.length, 'time') + (tr ? ' · lately ' + tr.word : '') }));
+    // one series: thin bars in the accent, 2px gaps, rounded tops, a hover label per bar, and the numbers listed below
+    const W = 340, H = 160, pad = { l: 34, r: 6, t: 10, b: 24 }, max = Math.max(10, ...show.map(r => r.took)), top = Math.ceil(max / 10) * 10;
+    const bw = (W - pad.l - pad.r) / Math.max(show.length, 1), y = v => pad.t + (H - pad.t - pad.b) * (1 - v / top);
+    const svg = document.createElementNS(SVGNS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', title + ' times, oldest to newest: ' + show.map(r => r.took + ' min').join(', '));
+    const el = (n, a, txt) => { const e = document.createElementNS(SVGNS, n); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
+    [0, top / 2, top].forEach(v => { el('line', { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: '#E4E6EE', 'stroke-width': 1 }); el('text', { x: pad.l - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 10, fill: '#555B6B' }, v + 'm'); });
+    show.forEach((r, i) => { const x = pad.l + i * bw + 1, w = Math.max(4, bw - 2), h0 = y(0) - y(r.took);
+      const bar = el('path', { d: `M${x},${y(0)} V${y(r.took) + 4} Q${x},${y(r.took)} ${x + 4},${y(r.took)} H${x + w - 4} Q${x + w},${y(r.took)} ${x + w},${y(r.took) + 4} V${y(0)} Z`, fill: 'var(--ac)' });
+      if (h0 < 4) bar.setAttribute('d', `M${x},${y(0) - 2} H${x + w} V${y(0)} H${x} Z`);
+      const tt = document.createElementNS(SVGNS, 'title'); tt.textContent = AZ.pretty(AZ.dateKey(r.finishedAt)) + ': ' + mins(r.took); bar.appendChild(tt);
+      if (i === show.length - 1 || i === 0) el('text', { x: x + w / 2, y: y(r.took) - 4, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 700, fill: '#12161F' }, r.took + 'm'); });
+    el('text', { x: pad.l, y: H - 6, 'font-size': 10, fill: '#555B6B' }, AZ.pretty(AZ.dateKey(show[0].finishedAt)));
+    el('text', { x: W - pad.r, y: H - 6, 'text-anchor': 'end', 'font-size': 10, fill: '#555B6B' }, AZ.pretty(AZ.dateKey(show[show.length - 1].finishedAt)));
+    b.appendChild(h('div', { class: 'card' }, svg));
+    const l = h('div', { class: 'list' }); list.slice().reverse().forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: mins(r.took) }), h('span', { text: AZ.pretty(AZ.dateKey(r.finishedAt)) + ' · started ' + AZ.clock(r.startedAt) + (r.est ? ' · your guess ' + mins(r.est) : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }))));
+    b.append(h('div', { class: 'eyebrow', style: 'padding:0', text: 'Every time, newest first' }), l);
+  });
+}
 function reportCard(kid, wk, end) {
   const rows = weekRows(kid, wk, end).filter(r => !excused(r)), done = rows.filter(isDone), card = h('div', { class: 'card stack' });
   card.appendChild(h('div', { class: 'between' }, h('h2', { text: person(kid).name }), h('b', { text: rows.length ? Math.round(done.length / rows.length * 100) + '% done' : '–' })));
   // by category
   const cats = {}; rows.forEach(r => { const c = r.cat || 'extra'; cats[c] = cats[c] || { n: 0, d: 0 }; cats[c].n++; if (isDone(r)) cats[c].d++; });
-  const t = h('table', { class: 'rep' }); Object.keys(cats).forEach(c => t.appendChild(h('tr', null, h('td', { text: CATS[c] || c }), h('td', { style: 'width:45%' }, h('div', { class: 'bar' }, h('i', { style: 'width:' + cats[c].d / cats[c].n * 100 + '%;background:' + (cats[c].d / cats[c].n < .6 ? 'var(--warn)' : 'var(--good)') }))), h('td', { text: cats[c].d + ' / ' + cats[c].n }))));
+  const t = h('table', { class: 'rep' }); Object.keys(cats).forEach(c => t.appendChild(h('tr', { style: 'cursor:pointer', role: 'button', tabindex: 0, 'aria-label': (CATS[c] || c) + ': see what was done', onclick: () => catSheet(kid, rows, c), onkeydown: e => { if (e.key === 'Enter') catSheet(kid, rows, c); } }, h('td', null, h('span', { text: (CATS[c] || c) + ' ' }), h('span', { class: 'muted', text: '›' })), h('td', { style: 'width:45%' }, h('div', { class: 'bar' }, h('i', { style: 'width:' + cats[c].d / cats[c].n * 100 + '%;background:' + (cats[c].d / cats[c].n < .6 ? 'var(--warn)' : 'var(--good)') }))), h('td', { text: cats[c].d + ' / ' + cats[c].n }))));
   card.appendChild(t);
   // speed
   const ontimeN = done.filter(r => r.by && r.kind === 'routine'), ontime = ontimeN.filter(r => r.finishedAt <= AZ.at(r.date, r.by));
   const timed = done.filter(r => r.took != null), byTitle = {}; timed.forEach(r => { (byTitle[r.title] = byTitle[r.title] || []).push(r.took); });
   const lines = [];
   if (ontimeN.length) lines.push(['On time', ontime.length + ' of ' + ontimeN.length]);
-  Object.keys(byTitle).forEach(tt => { const a = byTitle[tt]; lines.push(['Time: ' + tt, mins(a.reduce((s, x) => s + x, 0) / a.length) + (a.length > 1 ? ' avg' : '')]); });
   const sent = rows.filter(r => r.sent), sentDone = sent.filter(isDone);
   if (sent.length) lines.push(['Sent by you', sentDone.length + ' of ' + sent.length + ' done']);
   const linger = rows.filter(r => !isDone(r) && (r.kind !== 'routine') && r.status !== 'rejected');
   if (linger.length) lines.push(['Missed or open', linger.map(r => r.title).join(', ')]);
   const tut = all('tutor').filter(x => x.kid === kid && x.date >= wk && x.date <= end).sort((a, b) => a.date.localeCompare(b.date));
-  tut.forEach(x => lines.push(['Tutor · ' + AZ.pretty(x.date), 'work ' + x.work + ', effort ' + x.effort + ', respect ' + x.respect]));
+  tut.forEach(x => lines.push(['Tutor · ' + AZ.pretty(x.date), 'respect ' + (x.respect === 'ok' ? 'OK' : x.respect) + ', effort ' + (x.effort === 'ok' ? 'OK' : x.effort) + ', work ' + x.work + ' · +' + (x.bonus || 0)]));
   const kud = all('kudos').filter(x => x.kid === kid && x.date >= wk && x.date <= end);
   if (kud.length) lines.push(['Caught being kind', plural(kud.length, 'time')]);
   // money
@@ -1176,6 +1242,7 @@ function reportCard(kid, wk, end) {
   lines.push(['Earned', merit + ' Merit' + (cents ? ' + ' + money(cents) : '')]);
   if (sw.length) lines.push(['Swapped', sw.map(x => x.merit + ' → ' + (x.to === 'usd' ? money(x.qty) : mins(x.qty))).join(', ')]);
   const t2 = h('table', { class: 'rep' }); lines.forEach(([a, b2]) => t2.appendChild(h('tr', null, h('td', { text: a }), h('td', { text: b2 })))); card.appendChild(t2);
+  const tm = timingList(kid); if (tm) card.appendChild(tm);
   return card;
 }
 PARENT_VIEWS.settings = function (app) {
@@ -1187,7 +1254,8 @@ PARENT_VIEWS.settings = function (app) {
   // rates
   const st = settings();
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Rates' }),
-    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for 30 min of screen', 'meritPer30', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Great tutor report', 'respect', st),
+    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for 30 min of screen', 'meritPer30', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
+    h('label', { class: 'f' }, 'Tutor’s name (kept in your private family data)', h('input', { class: 'f', value: st.tutorName || '', placeholder: 'First name', onchange: e => { const cur = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { tutorName: e.target.value.trim() }) })); toast('Saved'); } })),
     h('div', { class: 'small muted', text: 'Cash isn’t capped. Rates apply from now on.' })));
   // sync
   col.appendChild(syncCard());
