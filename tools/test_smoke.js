@@ -105,6 +105,27 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => { const r = routineFor(get('task_homework'), 'sedona', AZ.addDays(AZ.weekKey(AZ.today()), 1)); expectSheet(r, 'sedona'); });
   ok(await p.locator('.modal-box >> text=What’s expected').count() === 1 && await p.locator('.modal-box >> text=signs this off').count() === 1, 'homework opens a what’s-expected sheet with the sign-off note');
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  // Parent overrides: she read without the app; a claim waits for a parent; excuse; Bank adjust
+  const ov = await p.evaluate(() => {
+    const day = AZ.addDays(AZ.weekKey(AZ.today()), 2), find = (k, t) => listFor(k, day).find(x => x.taskId === t);
+    const m0 = bank('river').merit;
+    patch(find('river', 'task_reading').id, Object.assign({}, stripVirtual(find('river', 'task_reading')), { status: 'done', claimed: true, claimMin: 25, finishedAt: AZ.at(day, '19:00'), earned: 15 }));
+    const pending = bank('river').merit - m0;
+    const c = find('river', 'task_reading'); patch(c.id, Object.assign({}, c, { verified: true, verifiedBy: 'chris' }));
+    const confirmed = bank('river').merit - m0;
+    const hw = find('sedona', 'task_homework'); Local.set('me', 'chris'); PARENT_UNLOCKED = false;
+    patch(hw.id, Object.assign({}, stripVirtual(hw), { status: 'excused', why: 'Sick' }));
+    const exc = excused(find('sedona', 'task_homework')) && !nextUp(listFor('sedona', day)).some(x => x.taskId === 'task_homework');
+    const s0 = bank('sedona'); put({ id: 'adj1', type: 'adjust', kid: 'sedona', kind: 'merit', amt: 20, reason: 'Read with Grandma', by: 'chris', at: Date.now() }); put({ id: 'adj2', type: 'adjust', kid: 'sedona', kind: 'screen', amt: 30, by: 'kat', at: Date.now() });
+    const s1 = bank('sedona');
+    return { pending, confirmed, exc, merit: s1.merit - s0.merit, screen: s1.screen - s0.screen, line: s1.lines.some(l => /Read with Grandma/.test(l.label)) };
+  });
+  ok(ov.pending === 0 && ov.confirmed === 15, '“I did it without the app” counts only once a parent confirms');
+  ok(ov.exc, 'an excused task leaves her list and Next up');
+  ok(ov.merit === 20 && ov.screen === 30 && ov.line, 'a parent can add Merit and screen time, with the reason in her ledger');
+  await p.evaluate(() => go('kid', { kid: 'river' })); await p.click('.list .item >> nth=0'); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box >> text=Mark done for River').count() + await p.locator('.modal-box >> text=Save the amount').count() === 1, 'tapping a task in her view opens the override sheet');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

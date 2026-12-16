@@ -144,7 +144,7 @@ body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-we
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v5 · school card, tasks open her apps';
+const APP_VERSION = 'v5 · school card, apps, parent overrides';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -366,7 +366,7 @@ function listFor(kid, date) {
   all('inst').forEach(r => {
     if (seen.has(r.id) || r.kind === 'routine' || r.kind === 'weekly' || !forKid(r, kid)) return;
     if (r.date === date) { out.push(r); return; }
-    if (r.date < date && !isDone(r) && r.status !== 'rejected' && !expired(r, date)) out.push(Object.assign({ carried: true }, r));
+    if (r.date < date && !isDone(r) && r.status !== 'rejected' && !excused(r) && !expired(r, date)) out.push(Object.assign({ carried: true }, r));
     else if (r.date < date && isDone(r) && r.finishedAt && AZ.dateKey(r.finishedAt) === date) out.push(r);
   });
   return out;
@@ -389,7 +389,8 @@ function payNow(r, at) {
 function stepAfter(r, amt) { if (!r.steps) return 0; const i = r.steps.findIndex(s => s.amt === amt); return i >= 0 && r.steps[i + 1] ? r.steps[i + 1].amt : 0; }
 function payKind(r) { return r.pay === 'usd' ? 'usd' : 'merit'; }
 function fmtPay(r, amt) { return payKind(r) === 'usd' ? money(amt) : '+' + amt; }
-function counts(r) { return isDone(r) && !(r.signoff && !r.signed); }
+function counts(r) { return isDone(r) && !(r.signoff && !r.signed) && !(r.claimed && !r.verified); }   // "I did it without the app" waits for a parent
+function excused(r) { return r.status === 'excused'; }
 
 // ───────────────────────── doing things
 function claim(r, kid) { return patch(r.id, Object.assign({}, r, { claimedBy: kid, kid })); }
@@ -416,6 +417,7 @@ function bank(kid) {
   all('tutor').forEach(t => { if (t.kid !== kid || !t.bonus) return; merit += t.bonus; lines.push({ at: t.at, label: 'Great report from your tutor', amt: t.bonus, kind: 'merit' }); });
   all('swap').forEach(s => { if (s.kid !== kid) return; merit -= s.merit; if (s.to === 'usd') cents += s.qty; else screen += s.qty; lines.push({ at: s.at, label: 'Swapped for ' + (s.to === 'usd' ? money(s.qty) : mins(s.qty) + ' screen time'), amt: -s.merit, kind: 'merit' }); });
   all('screen').forEach(b => { if (b.kid !== kid || b.status === 'no') return; screen -= b.mins; });
+  all('adjust').forEach(a => { if (a.kid !== kid) return; if (a.kind === 'usd') cents += a.amt; else if (a.kind === 'screen') screen += a.amt; else merit += a.amt; lines.push({ at: a.at, label: (a.amt < 0 ? 'Taken off' : 'Added') + ' by ' + person(a.by).title + (a.reason ? ' · ' + a.reason : ''), amt: a.kind === 'screen' ? 0 : a.amt, kind: a.kind === 'usd' ? 'usd' : 'merit', screen: a.kind === 'screen' ? a.amt : 0 }); });
   all('payout').forEach(p => { if (p.kid !== kid) return; cents -= p.cents; lines.push({ at: p.at, label: 'Paid out by ' + person(p.by).title + ' · ' + (p.method || 'cash'), amt: -p.cents, kind: 'usd' }); });
   lines.sort((a, b) => (b.at || 0) - (a.at || 0));
   return { merit, cents, screen, lines };
@@ -502,7 +504,7 @@ function applyAuto(kid) {
 // ───────────────────────── Next up: parent-sent first, then soonest due, then the bigger reward
 function dueMin(r) { if (r.by) return toMin(r.by); if (r.steps && r.steps.length) return toMin(AZ._hm.format(new Date(r.steps[0].at))); return slotOf(r.slot).end; }
 function nextUp(list) {
-  const open = list.filter(r => !isDone(r) && r.status !== 'rejected' && !r.auto && !expired(r));
+  const open = list.filter(r => !isDone(r) && r.status !== 'rejected' && !excused(r) && !r.auto && !expired(r));
   const rank = r => (r.status === 'started' ? 0 : r.sent ? 1 : r.carried ? 2 : 3);
   open.sort((a, b) => rank(a) - rank(b) || dueMin(a) - dueMin(b) || payNow(b) - payNow(a));
   return open;
@@ -590,6 +592,14 @@ function schoolCard(kid) {
   card.appendChild(row);
   return card;
 }
+function claimSheet(r, kid) {
+  sheet(r.title, (b, close) => {
+    const m = h('input', { class: 'f', type: 'number', inputmode: 'numeric', placeholder: String(r.target || 20) });
+    if (r.auto !== 'pack') b.appendChild(h('label', { class: 'f' }, 'About how many minutes?', m));
+    b.appendChild(h('div', { class: 'small muted', text: 'Mom or Dad confirms it tonight, then the Merit counts.' }));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { const mn = parseInt(m.value, 10) || null; patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', claimed: true, claimMin: mn, finishedAt: Date.now(), earned: r.merit })); close(); render(); toast('Sent to Mom and Dad to confirm'); } }, 'Tell Mom and Dad'));
+  });
+}
 function expectSheet(r, kid) {
   const link = deepLink(r, kid);
   sheet(r.title, (b, close) => {
@@ -599,7 +609,10 @@ function expectSheet(r, kid) {
     if (r.signoff) b.appendChild(h('div', { class: 'small muted', text: 'Your tutor or Mom or Dad signs this off. The Merit counts once they do.' }));
     if (link) b.appendChild(h('a', { class: 'btn ghost big', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: link.href }, link.label + ' ›'));
     if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
-    else b.appendChild(h('div', { class: 'small muted', text: 'This one ticks itself when you finish in the app.' }));
+    else {
+      b.appendChild(h('div', { class: 'small muted', text: 'This one ticks itself when you finish in the app.' }));
+      b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); claimSheet(r, kid); } }, 'I did it without the app'));
+    }
   });
 }
 
@@ -621,7 +634,7 @@ KID_VIEWS.today = function (app) {
   const ox = openExtras(kid);
   if (ox.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open extras · first to take it' })); ox.forEach(r => col.appendChild(extraCard(r, kid))); }
   // The rest, grouped by when
-  const rest = list.filter(r => r !== nx && !isDone(r) && r.status !== 'rejected' && !expired(r));
+  const rest = list.filter(r => r !== nx && !isDone(r) && r.status !== 'rejected' && !excused(r) && !expired(r));
   const weekly = rest.filter(r => r.kind === 'weekly'), daily = rest.filter(r => r.kind !== 'weekly');
   SLOTS.forEach(sl => {
     const items = daily.filter(r => (r.slot || 'anytime') === sl.id);
@@ -683,8 +696,10 @@ function itemRow(r, kid) {
   if (r.status === 'started') sub.push('Started ' + AZ.clock(r.startedAt));
   if (d && r.took != null) sub.push('Took ' + mins(r.took));
   if (wait) sub.push('Waiting for sign-off');
+  if (d && r.claimed && !r.verified) sub.push('Waiting for Mom or Dad to confirm');
+  if (r.byParent) sub.push('Marked by ' + person(r.byParent).title);
   if (r.status === 'rejected') sub.push('Not quite: ' + (r.why || 'ask Mom or Dad'));
-  const dot = h('span', { class: 'dot' + (d ? (wait ? ' wait' : ' done') : '') }, d && !wait ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null);
+  const dot = h('span', { class: 'dot' + (d ? (wait || (r.claimed && !r.verified) ? ' wait' : ' done') : '') }, d && !wait ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null);
   const amt = d ? (r.earned != null ? fmtPay(r, r.earned) : '') : r.auto ? '+' + r.merit : fmtPay(r, payNow(r));
   const row = h('button', { class: 'item', onclick: () => tapItem(r, kid) }, dot, h('span', { class: 't' }, h('b', { text: r.title }), sub.length ? h('span', { text: sub.join(' · ') }) : null), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : '') + (d ? '' : ''), text: amt }));
   if (r.auto && !d) row.disabled = false;
@@ -768,7 +783,7 @@ KID_VIEWS.bank = function (app) {
   // ledger
   col.appendChild(h('div', { class: 'eyebrow', text: 'Recent' }));
   const l = h('div', { class: 'list' });
-  b.lines.slice(0, 12).forEach(x => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: x.label }), h('span', { text: (x.at ? AZ.pretty(AZ.dateKey(x.at)) : '') + (x.wait ? ' · waiting for tonight’s check' : '') })), h('span', { class: 'amt' + (x.kind === 'usd' ? ' cash' : '') + (x.amt < 0 ? ' dim' : ''), text: (x.amt < 0 ? '−' : '+') + (x.kind === 'usd' ? money(Math.abs(x.amt)) : Math.abs(x.amt)) }))));
+  b.lines.slice(0, 12).forEach(x => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: x.label }), h('span', { text: (x.at ? AZ.pretty(AZ.dateKey(x.at)) : '') + (x.wait ? ' · waiting for tonight’s check' : '') })), h('span', { class: 'amt' + (x.kind === 'usd' ? ' cash' : '') + ((x.screen || x.amt) < 0 ? ' dim' : ''), text: x.screen ? (x.screen < 0 ? '−' : '+') + mins(Math.abs(x.screen)) + ' screen' : (x.amt < 0 ? '−' : '+') + (x.kind === 'usd' ? money(Math.abs(x.amt)) : Math.abs(x.amt)) }))));
   if (!b.lines.length) l.appendChild(h('div', { class: 'item muted', text: 'Nothing yet. Finish a task and it shows up here.' }));
   col.appendChild(l);
 };
@@ -917,10 +932,52 @@ PARENT_VIEWS.kid = function (app) {
     h('div', { class: 'small', text: (sch.due ? plural(sch.due, 'review question') + ' due' : 'Reviews all caught up') + (sch.daily ? ' · daily three done' : '') })));
   col.appendChild(h('div', { class: 'small muted', text: 'Tap a task to add a note for today or raise what it’s worth.' }));
   const l = h('div', { class: 'list' });
-  list.forEach(r => l.appendChild(h('button', { class: 'item', onclick: () => isDone(r) ? null : boostSheet(r) }, h('span', { class: 'dot' + (isDone(r) ? ' done' : '') }, isDone(r) ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null), h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: [r.kind === 'weekly' ? 'This week' : slotOf(r.slot).label, r.note, r.auto ? 'checks itself' : '', isDone(r) && r.took != null ? 'took ' + mins(r.took) : ''].filter(Boolean).join(' · ') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: isDone(r) ? fmtPay(r, r.earned || 0) : fmtPay(r, payNow(r)) }))));
+  list.forEach(r => l.appendChild(h('button', { class: 'item', style: excused(r) ? 'opacity:.55' : '', onclick: () => parentTaskSheet(r) }, h('span', { class: 'dot' + (isDone(r) ? ' done' : '') }, isDone(r) ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null), h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: [r.kind === 'weekly' ? 'This week' : slotOf(r.slot).label, excused(r) ? 'excused' + (r.why ? ': ' + r.why : '') : '', r.claimed && !r.verified ? 'she says done · confirm tonight' : '', r.byParent ? 'marked by ' + person(r.byParent).title : '', r.note, r.auto && !isDone(r) ? 'checks itself' : '', isDone(r) && r.took != null ? 'took ' + mins(r.took) : ''].filter(Boolean).join(' · ') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: isDone(r) ? fmtPay(r, r.earned || 0) : fmtPay(r, payNow(r)) }))));
   col.appendChild(l);
-  col.appendChild(h('button', { class: 'btn ghost big', onclick: () => payoutSheet(kid, b.cents) }, 'Record a payout · owes ' + money(Math.max(0, b.cents))));
+  col.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => adjustSheet(kid) }, 'Adjust her Bank'), h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => payoutSheet(kid, b.cents) }, 'Payout · owes ' + money(Math.max(0, b.cents)))));
 };
+// Parent overrides (Chris, Dec 16, 2026: “they'll just read and then let me know … a way to check and balance”)
+function parentTaskSheet(r) {
+  const who = person(r.kid).name;
+  if (isDone(r)) {
+    sheet(r.title, (b, close) => {
+      b.appendChild(h('div', { class: 'small muted', text: 'Done at ' + AZ.clock(r.finishedAt) + (r.auto_done ? ' · checked by her app' : '') + (r.claimed ? ' · she says she did it without the app' : '') + (r.byParent ? ' · marked by ' + person(r.byParent).title : '') }));
+      if (r.claimed && !r.verified) b.appendChild(h('button', { class: 'btn big good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me() })); close(); render(); toast('Confirmed'); } }, 'Confirm it'));
+      const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: payKind(r) === 'usd' ? (r.earned || 0) / 100 : (r.earned || 0) });
+      b.append(h('label', { class: 'f' }, 'What it earned (' + (payKind(r) === 'usd' ? '$' : 'Merit') + ')', amt), h('button', { class: 'btn ghost big', onclick: () => { const v = payKind(r) === 'usd' ? Math.round(parseFloat(amt.value) * 100) : parseInt(amt.value, 10); if (!(v >= 0)) return; patch(r.id, Object.assign({}, stripVirtual(r), { earned: v, adjustedBy: me() })); close(); render(); toast('Updated'); } }, 'Save the amount'));
+      b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); notQuite(r); } }, 'Not quite · send it back'));
+    });
+    return;
+  }
+  if (excused(r)) { sheet(r.title, (b, close) => { b.append(h('div', { class: 'small muted', text: 'Excused' + (r.why ? ': ' + r.why : '') + '.' }), h('button', { class: 'btn big', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { status: 'open', why: null })); close(); render(); } }, 'Put it back on her list')); }); return; }
+  sheet(r.title, (b, close) => {
+    const timed = r.auto === 'study' || r.auto === 'reading';
+    const m = h('input', { class: 'f', type: 'number', inputmode: 'numeric', placeholder: String(r.target || 20) });
+    const def = payNow(r), amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: payKind(r) === 'usd' ? def / 100 : def });
+    b.appendChild(h('div', { class: 'eyebrow', style: 'padding:0', text: 'She did it' }));
+    if (timed) b.appendChild(h('label', { class: 'f' }, 'Minutes (optional)', m));
+    b.append(h('label', { class: 'f' }, 'It earns (' + (payKind(r) === 'usd' ? '$' : 'Merit') + ')', amt),
+      h('button', { class: 'btn big good', onclick: () => { const v = payKind(r) === 'usd' ? Math.round(parseFloat(amt.value) * 100) : parseInt(amt.value, 10); patch(r.id, Object.assign({}, stripVirtual(r), { status: 'verified', verified: true, verifiedBy: me(), byParent: me(), finishedAt: Date.now(), earned: v >= 0 ? v : def, claimMin: parseInt(m.value, 10) || null, signed: r.signoff ? true : r.signed, signedBy: r.signoff ? me() : r.signedBy })); close(); render(); toast('Marked done for ' + who); } }, 'Mark done for ' + who));
+    const why = h('input', { class: 'f', placeholder: 'Sick, away, school event…' });
+    b.append(h('div', { class: 'eyebrow', style: 'padding:0', text: 'Or' }), h('label', { class: 'f' }, 'Excuse it today', why),
+      h('button', { class: 'btn ghost big', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { status: 'excused', why: why.value.trim() || null, excusedBy: me() })); close(); render(); toast('Excused · it won’t count as missed'); } }, 'Excuse it'),
+      h('button', { class: 'btn ghost big', onclick: () => { close(); boostSheet(r); } }, 'Add a note or raise what it’s worth'));
+  });
+}
+function adjustSheet(kid) {
+  let kind = 'merit', sign = 1;
+  sheet('Adjust ' + person(kid).name + '’s Bank', (b, close) => {
+    const body = h('div', { class: 'stack' }); b.appendChild(body);
+    const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', placeholder: '10' }), why = h('input', { class: 'f', placeholder: 'Read 30 min with Grandma' });
+    const draw = () => { clear(body);
+      body.appendChild(h('div', { class: 'seg' }, [['merit', 'Merit'], ['usd', 'Dollars'], ['screen', 'Screen min']].map(([k, l]) => h('button', { class: kind === k ? 'on' : '', onclick: () => { kind = k; draw(); } }, l))));
+      body.appendChild(h('div', { class: 'seg' }, h('button', { class: sign > 0 ? 'on' : '', onclick: () => { sign = 1; draw(); } }, 'Add'), h('button', { class: sign < 0 ? 'on' : '', onclick: () => { sign = -1; draw(); } }, 'Take off')));
+      body.append(h('label', { class: 'f' }, 'Amount' + (kind === 'usd' ? ' ($)' : kind === 'screen' ? ' (minutes)' : ''), amt), h('label', { class: 'f' }, 'Reason (she sees it)', why));
+      body.appendChild(h('button', { class: 'btn big', onclick: () => { let v = parseFloat(amt.value); if (!(v > 0)) { toast('An amount first'); return; } if (kind === 'usd') v = Math.round(v * 100); else v = Math.round(v); put({ id: rid('adj'), type: 'adjust', kid, kind, amt: sign * v, reason: why.value.trim(), by: me(), at: Date.now(), date: AZ.today() }); close(); render(); toast('Bank updated'); } }, 'Save'));
+    };
+    draw();
+  });
+}
 function boostSheet(r) {
   sheet(r.title, (b, close) => {
     const note = h('textarea', { class: 'f', rows: 3, placeholder: 'Rinse them out with a little soap first, don’t just top them up.' }); note.value = r.note || '';
@@ -1000,7 +1057,7 @@ PARENT_VIEWS.check = function (app) {
     col.appendChild(h('div', { class: 'eyebrow', text: k.name + ' · ' + plural(mine.length, 'thing') + ' done' }));
     const l = h('div', { class: 'list' });
     sign.forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: 'Needs sign-off (tutor or you)' })), h('button', { class: 'btn good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { signed: true, signedBy: me() })); render(); } }, 'Signed off'))));
-    mine.sort((a, c) => (c.photoData ? 1 : 0) - (a.photoData ? 1 : 0) || (payKind(c) === 'usd') - (payKind(a) === 'usd')).forEach(r => l.appendChild(h('div', { class: 'item' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + (r.auto_done ? ' · checked by her app' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }), h('button', { class: 'btn ghost', style: 'padding:0 10px', onclick: () => notQuite(r) }, 'Not quite'))));
+    mine.sort((a, c) => (c.claimed ? 1 : 0) - (a.claimed ? 1 : 0) || (c.photoData ? 1 : 0) - (a.photoData ? 1 : 0) || (payKind(c) === 'usd') - (payKind(a) === 'usd')).forEach(r => l.appendChild(h('div', { class: 'item' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + (r.auto_done ? ' · checked by her app' : '') + (r.claimed ? ' · she says she did it' + (r.claimMin ? ', ' + r.claimMin + ' min' : '') + ' without the app' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }), h('button', { class: 'btn ghost', style: 'padding:0 10px', onclick: () => notQuite(r) }, 'Not quite'))));
     if (!mine.length && !sign.length) l.appendChild(h('div', { class: 'item muted', text: 'Nothing new.' }));
     col.appendChild(l);
     const owed = bank(k.id).cents;
@@ -1090,7 +1147,7 @@ function weekRows(kid, wk, end) {
   return out;
 }
 function reportCard(kid, wk, end) {
-  const rows = weekRows(kid, wk, end), done = rows.filter(isDone), card = h('div', { class: 'card stack' });
+  const rows = weekRows(kid, wk, end).filter(r => !excused(r)), done = rows.filter(isDone), card = h('div', { class: 'card stack' });
   card.appendChild(h('div', { class: 'between' }, h('h2', { text: person(kid).name }), h('b', { text: rows.length ? Math.round(done.length / rows.length * 100) + '% done' : '–' })));
   // by category
   const cats = {}; rows.forEach(r => { const c = r.cat || 'extra'; cats[c] = cats[c] || { n: 0, d: 0 }; cats[c].n++; if (isDone(r)) cats[c].d++; });
@@ -1186,7 +1243,7 @@ function parentGate(onOk) {
   });
 }
 
-const ACTIVITY = ['inst', 'kudos', 'tutor', 'swap', 'screen', 'payout', 'pitch', 'goal'];
+const ACTIVITY = ['inst', 'kudos', 'tutor', 'swap', 'screen', 'payout', 'pitch', 'goal', 'adjust', 'school'];
 function startFresh() {   // tombstones, so the clear reaches every phone and stale phones can't bring tests back
   let n = 0; ACTIVITY.forEach(t => all(t).forEach(r => { del(r.id); n++; }));
   SKIP.clear(); render(); toast(n ? 'Cleared ' + plural(n, 'record') + '. A fresh start.' : 'Nothing to clear');
