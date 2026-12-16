@@ -82,6 +82,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => { Local.set('me', ''); PARENT_UNLOCKED = false; ownerPicker(); }); await p.waitForTimeout(150);
   await p.click('.modal-box button:has-text("Chris")'); await p.waitForTimeout(150);
   ok(await p.evaluate(() => me() === '') && await p.locator('.modal-box >> text=Parent passcode').count() === 1, 'answering "Chris" on first launch needs the passcode');
+  // Me tab: links to her own apps; Sedona gets Ad Astra, River gets Wayfinder
+  await p.evaluate(() => { PARENT_UNLOCKED = false; Local.set('me', 'sedona'); go('me'); });
+  const sl = await p.$$eval('a.item', as => as.map(a => a.getAttribute('href')));
+  await p.evaluate(() => { Local.set('me', 'river'); go('me'); });
+  const rl = await p.$$eval('a.item', as => as.map(a => a.getAttribute('href')));
+  ok(JSON.stringify(sl) === JSON.stringify(['../ad-astra/', '../howler-pack/', '../wonder-jar/']) && JSON.stringify(rl) === JSON.stringify(['../wayfinder/', '../howler-pack/', '../wonder-jar/']), 'Me tab links each girl to her own apps');
+  ok(await p.locator('a.item:has-text("Howler Pack") >> text=✓ linked').count() === 1, 'an app with data on this phone shows as linked');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

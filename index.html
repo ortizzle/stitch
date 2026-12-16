@@ -144,7 +144,7 @@ body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-we
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v3 · one passcode for every phone';
+const APP_VERSION = 'v4 · links to your apps';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -454,6 +454,7 @@ async function readBridges(kid) {
   const pack = readJSON('pack_data'), pk = {};
   if (pack && pack.records) { BRIDGE.has.pack = true; for (const id in pack.records) { const r = pack.records[id]; if (r && !r.deleted && r.type === 'workout' && r.member === kid && r.date) pk[r.date] = (pk[r.date] || 0) + (r.min || 0); } }
   const jar = readJSON('wonderjar_data'), jr = {};
+  if (jar && jar.records) BRIDGE.has.jar = true;
   if (jar && jar.records) for (const id in jar.records) { const r = jar.records[id]; if (r && !r.deleted && r.type === 'entry' && r.kidId === kid && r.date) jr[r.date] = true; }
   Object.assign(BRIDGE, { at: Date.now(), study: st, reading: rd, pack: pk, jar: jr });
 }
@@ -761,10 +762,29 @@ KID_VIEWS.me = function (app) {
   const id = me();
   app.appendChild(h('h1', { style: 'margin-bottom:12px', text: 'Me' }));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
+  col.appendChild(appsCard(id));
   col.appendChild(themeCard(id));
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Grown-ups' }), h('button', { class: 'btn ghost', onclick: () => parentGate(() => { PARENT_UNLOCKED = true; go('family'); }) }, 'Parent view')));
   col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: 'Stitch ' + APP_VERSION }));
 };
+// Quick links to her other family apps (same site, so Stitch can also read them on her phone)
+const FAMILY_APPS = {
+  adastra: { name: 'Ad Astra', path: '../ad-astra/', what: 'Study and reading time tick your tasks', has: 'study' },
+  wayfinder: { name: 'Wayfinder', path: '../wayfinder/', what: 'Study and reading time tick your tasks', has: 'study' },
+  pack: { name: 'Howler Pack', path: '../howler-pack/', what: 'A logged workout ticks "Howler Pack updated"', has: 'pack' },
+  jar: { name: 'Wonder Jar', path: '../wonder-jar/', what: 'Tonight’s happy thought · just for you', has: 'jar' },
+};
+function appsCard(id) {
+  const keys = [person(id).study, 'pack', 'jar'].filter(Boolean);
+  const l = h('div', { class: 'list' });
+  keys.forEach(k => { const a = FAMILY_APPS[k], seen = BRIDGE.has[a.has];
+    l.appendChild(h('a', { class: 'item', href: a.path, style: 'text-decoration:none;color:inherit' },
+      h('img', { src: a.path + 'icon.svg', alt: '', width: 40, height: 40, style: 'border-radius:10px;flex:none' }),
+      h('span', { class: 't' }, h('b', { text: a.name }), h('span', { text: a.what })),
+      h('span', { class: 'small', style: 'font-weight:700;white-space:nowrap;color:' + (seen ? 'var(--good)' : 'var(--muted)'), text: seen ? '✓ linked' : 'Open ›' }))); });
+  return h('div', { class: 'stack', style: 'gap:8px' }, h('div', { class: 'eyebrow', text: 'Your apps' }), l,
+    h('div', { class: 'small muted', style: 'padding:0 4px', text: '✓ linked means Stitch can see that app on this phone, so its tasks tick themselves. Open an app once on this phone to link it.' }));
+}
 function themeCard(id) {
   const cur = themeOf(id);
   return h('div', { class: 'card stack' }, h('b', { text: 'Your theme' }), h('div', { class: 'chips' }, THEMES.map(t => h('button', { class: 'chip' + (t.id === cur ? ' on' : ''), onclick: () => { put(Object.assign({}, get('profile_' + id) || { id: 'profile_' + id, type: 'profile' }, { theme: t.id })); render(); } }, t.name))), h('div', { class: 'small muted', text: 'Only your phone’s look changes. Everyone picks their own.' }));
