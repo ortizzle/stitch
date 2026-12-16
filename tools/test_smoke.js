@@ -61,6 +61,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   for (const v of ['family', 'check', 'report', 'kid']) { await p.evaluate(v => go(v, { kid: 'sedona' }), v); const w = await p.evaluate(() => document.documentElement.scrollWidth); ok(w <= 390, 'no sideways scroll on ' + v + ' (' + w + ')'); }
   const small = await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return r.height && r.height < 40 && !b.classList.contains('link'); }).map(b => b.textContent.trim().slice(0, 20)));
   ok(small.length === 0, 'tap targets ≥ 40px ' + JSON.stringify(small));
+  // Start fresh clears activity but keeps routines and settings
+  await p.evaluate(() => exitPreview()); await p.waitForTimeout(300);
+  const before = await p.evaluate(() => ({ t: all('task').length, a: all('inst').length + all('swap').length }));
+  await p.evaluate(() => startFresh());
+  const after = await p.evaluate(() => ({ t: all('task').length, a: all('inst').length + all('swap').length + all('kudos').length, tomb: Object.values(DB.records).filter(r => r.deleted).length }));
+  ok(before.a > 0 && after.a === 0 && after.t === before.t && after.tomb >= before.a, 'Start fresh clears activity with tombstones and keeps routines');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

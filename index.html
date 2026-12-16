@@ -122,11 +122,20 @@ body[data-theme="pencil"] .next .ti,body[data-theme="pencil"] h1,body[data-theme
 body[data-theme="pencil"] .next .ti,body[data-theme="pencil"] h1{font-size:32px}
 body[data-theme="pencil"] .note{background-image:repeating-linear-gradient(-35deg,rgba(214,74,138,.18) 0 1.6px,transparent 1.6px 5px);background-color:transparent}
 body[data-theme="pencil"] .btn:not(.ghost):not(.link){background-image:repeating-linear-gradient(-35deg,rgba(255,255,255,.18) 0 1.6px,transparent 1.6px 5px)}
-body[data-theme="crochet"]{--bg:#EFE6DA;--body:'Fredoka',sans-serif;--head:'Fredoka',sans-serif;--muted:#4E4050;
-  background-image:linear-gradient(60deg,rgba(255,255,255,.18) 25%,transparent 25% 50%,rgba(255,255,255,.18) 50% 75%,transparent 75%),linear-gradient(-60deg,rgba(0,0,0,.05) 25%,transparent 25% 50%,rgba(0,0,0,.05) 50% 75%,transparent 75%);background-size:10px 14px}
-body[data-theme="crochet"] .card,body[data-theme="crochet"] .list,body[data-theme="crochet"] .tile{border-radius:18px;outline:2.5px dashed #CDB9A8;outline-offset:-6px}
-body[data-theme="crochet"] .next{outline:3px dashed var(--kid-soft);outline-offset:-8px;border-radius:22px}
+/* Crochet, after the readability pass (Dec 16, 2026): the knit is fainter, words never sit on bare knit
+   (eyebrows and the date get a solid yarn-colored backing), small text is larger and less heavy. */
+body[data-theme="crochet"]{--bg:#F1E9DE;--body:'Fredoka',sans-serif;--head:'Fredoka',sans-serif;--muted:#4A3D4C;--card:#FFFDF9;
+  background-image:linear-gradient(60deg,rgba(255,255,255,.10) 25%,transparent 25% 50%,rgba(255,255,255,.10) 50% 75%,transparent 75%),linear-gradient(-60deg,rgba(0,0,0,.025) 25%,transparent 25% 50%,rgba(0,0,0,.025) 50% 75%,transparent 75%);background-size:10px 14px}
+body[data-theme="crochet"] #app{font-weight:500;letter-spacing:.005em}
+body[data-theme="crochet"] .card,body[data-theme="crochet"] .list,body[data-theme="crochet"] .tile{border-radius:18px;outline:2px dashed #DCCBBB;outline-offset:-5px}
+body[data-theme="crochet"] .next{outline:2.5px dashed var(--kid-soft);outline-offset:-6px;border-radius:22px}
 body[data-theme="crochet"] .dot{border-style:dashed;border-width:3px}
+body[data-theme="crochet"] .eyebrow{display:inline-block;align-self:flex-start;background:#FBF6EF;border-radius:999px;padding:4px 10px;margin-top:4px;font-size:12.5px;letter-spacing:.04em}
+body[data-theme="crochet"] .small,body[data-theme="crochet"] .item .t span{font-size:13.5px;line-height:1.4;font-weight:400}
+body[data-theme="crochet"] .item .t b{font-weight:600}
+body[data-theme="crochet"] .next .k{font-size:12.5px;letter-spacing:.04em}
+body[data-theme="crochet"] #app>.between .muted.small{display:inline-block;background:#FBF6EF;border-radius:999px;padding:2px 8px}
+body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-weight:600}
 </style>
 </head>
 <body>
@@ -135,7 +144,7 @@ body[data-theme="crochet"] .dot{border-style:dashed;border-width:3px}
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v1 · first build';
+const APP_VERSION = 'v2 · crochet pass, start fresh';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1043,6 +1052,8 @@ PARENT_VIEWS.settings = function (app) {
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Parent passcode' }), h('div', { class: 'small muted', text: Store.get('pass_hash') ? 'Set on this phone. The girls need it to open the parent view.' : 'Not set on this phone yet.' }), h('button', { class: 'btn ghost', onclick: setPasscode }, Store.get('pass_hash') ? 'Change passcode' : 'Set a passcode')));
   if (!isParent(me())) col.appendChild(h('button', { class: 'btn ghost big', onclick: () => { PARENT_UNLOCKED = false; go('today'); } }, 'Back to ' + person(me()).name + '’s view'));
   col.appendChild(h('button', { class: 'btn ghost big', onclick: enterPreview }, 'Preview with sample data'));
+  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Start fresh' }), h('div', { class: 'small muted', text: 'Clears all activity for everyone: done tasks, Extras, pitches, swaps, screen bookings, payouts, kindness and tutor reports, and goals. Your routines, rates, themes and sync stay. Use it after testing, before the girls start.' }),
+    h('button', { class: 'btn ghost', style: 'color:var(--bad);border-color:var(--bad)', onclick: () => confirmSheet('Start fresh for everyone?', 'Every phone will clear its activity on its next sync. This can’t be undone.', 'Clear all activity', startFresh) }, 'Clear all activity')));
   col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: 'Stitch ' + APP_VERSION }));
 };
 function rateRow(label, key, st) {
@@ -1088,6 +1099,12 @@ function parentGate(onOk) {
   });
 }
 function setPasscodeInline(b, then) { const p = h('input', { class: 'f', type: 'password', inputmode: 'numeric', placeholder: '4+ digits' }); b.append(p, h('button', { class: 'btn big', onclick: async () => { if (p.value.length < 4) { toast('At least 4 digits'); return; } Store.set('pass_hash', await sha(p.value)); then(); } }, 'Set and open')); }
+
+const ACTIVITY = ['inst', 'kudos', 'tutor', 'swap', 'screen', 'payout', 'pitch', 'goal'];
+function startFresh() {   // tombstones, so the clear reaches every phone and stale phones can't bring tests back
+  let n = 0; ACTIVITY.forEach(t => all(t).forEach(r => { del(r.id); n++; }));
+  SKIP.clear(); render(); toast(n ? 'Cleared ' + plural(n, 'record') + '. A fresh start.' : 'Nothing to clear');
+}
 
 // ───────────────────────── sample data (in memory only)
 let REAL_DB = null;
