@@ -144,7 +144,7 @@ body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-we
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v6 · new tabs, report details, tutoring points';
+const APP_VERSION = 'v7 · log tutoring any day';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -286,7 +286,8 @@ const PEOPLE = [
 const KIDS = PEOPLE.filter(p => p.role === 'kid');
 const person = id => PEOPLE.find(p => p.id === id) || { id, name: id, role: 'kid' };
 const isParent = id => person(id).role === 'parent';
-const TUTORING = { sedona: [0, 3], river: [1, 2] };     // weekdays with tutoring (Sun & Wed; Mon & Tue)
+// No fixed tutoring days (Chris, Dec 16, 2026): a parent logs a session in Tonight's check on any day it happens
+let TUT_OPEN = {};   // girls whose report form is open in Tonight's check, this visit only
 const SLOTS = [
   { id: 'morning', label: 'Morning', end: 9 * 60 },
   { id: 'afterschool', label: 'After school', end: 18 * 60 },
@@ -602,11 +603,10 @@ function claimSheet(r, kid) {
   });
 }
 function tutorKidCard(kid, date) {
-  if (!(TUTORING[kid] || []).includes(AZ.weekday(date))) return null;
   const rep = get('tutor_' + kid + '_' + date), st = settings(), w = tutorWho();
+  if (!rep) return null;   // shown once a parent logs tonight's session
   if (rep) return h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)),
     h('div', null, h('div', { style: 'font-weight:700', text: 'Tutoring report · +' + (rep.bonus || 0) }), h('div', { class: 'small', text: 'Respect: ' + (rep.respect === 'ok' ? 'OK' : rep.respect) + ' · Effort: ' + (rep.effort === 'ok' ? 'OK' : rep.effort) + (rep.note ? ' · “' + rep.note + '”' : '') })));
-  return h('div', { class: 'card small', style: 'line-height:1.45' }, h('b', { text: 'Tutoring today' + (st.tutorName ? ' with ' + st.tutorName : '') + '. ' }), 'Show respect and real effort and you earn up to +' + (st.tRespGreat + st.tEffStrong) + ': +' + st.tRespGreat + ' for great respect, +' + st.tEffStrong + ' for strong effort. Listen first, try ' + (st.tutorName || 'their') + (st.tutorName ? '’s' : '') + ' way, then ask.');
 }
 function expectSheet(r, kid) {
   const link = deepLink(r, kid);
@@ -1059,7 +1059,9 @@ PARENT_VIEWS.check = function (app) {
   app.appendChild(h('div', { style: 'margin-bottom:12px' }, h('div', { class: 'muted small', text: AZ.dayName(today) }), h('h1', { text: 'Tonight’s check' })));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   needs().forEach(x => col.appendChild(x.kind === 'pitch' ? pitchDecision(x.rec) : screenDecision(x.rec)));
-  KIDS.filter(k => (TUTORING[k.id] || []).includes(wd)).forEach(k => col.appendChild(tutorCard(k.id, today)));
+  KIDS.filter(k => TUT_OPEN[k.id] || get('tutor_' + k.id + '_' + today)).forEach(k => col.appendChild(tutorCard(k.id, today)));
+  const notYet = KIDS.filter(k => !TUT_OPEN[k.id] && !get('tutor_' + k.id + '_' + today));
+  if (notYet.length) col.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap' }, notYet.map(k => h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { TUT_OPEN[k.id] = true; render(); } }, 'Log tutoring · ' + k.name))));
   const items = checkItems(today);
   KIDS.forEach(k => {
     const mine = items.filter(r => r.kid === k.id), sign = listFor(k.id, today).filter(r => r.signoff && isDone(r) && !r.signed);
@@ -1089,7 +1091,8 @@ function tutorCard(kid, date) {
   const card = h('div', { class: 'card stack', style: 'gap:10px' });
   const draw = () => {
     clear(card);
-    card.appendChild(h('b', { text: 'How did tutoring go? · ' + person(kid).name + (settings().tutorName ? ' with ' + settings().tutorName : '') }));
+    card.appendChild(h('div', { class: 'between', style: 'gap:10px' }, h('b', { text: 'How did tutoring go? · ' + person(kid).name + (settings().tutorName ? ' with ' + settings().tutorName : '') }),
+      cur.work ? null : h('button', { class: 'btn ghost', style: 'padding:0 14px;flex:none', onclick: () => { delete TUT_OPEN[kid]; render(); } }, 'No session')));
     card.appendChild(h('div', { class: 'small muted', text: 'Respect and effort earn her up to +' + (settings().tRespGreat + settings().tEffStrong) + '. Work done signs off homework.' }));
     [['work', 'Work done', ['yes', 'partly', 'no']], ['effort', 'Effort', ['strong', 'ok', 'low']], ['respect', 'Respect', ['great', 'ok', 'needs work']]].forEach(([k, label, opts]) => card.appendChild(h('div', { class: 'row' }, h('span', { class: 'small muted', style: 'width:76px', text: label }), h('div', { class: 'chips', style: 'flex:1' }, opts.map(o => h('button', { class: 'chip' + (f[k] === o ? ' on' : ''), style: 'flex:1', onclick: () => { f[k] = o; draw(); } }, o === 'ok' ? 'OK' : o[0].toUpperCase() + o.slice(1)))))));
     const note = h('input', { class: 'f', placeholder: 'Anything she said (optional)', value: cur.note || '' });
