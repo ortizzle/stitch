@@ -1,0 +1,11 @@
+{
+  "name": "Stitch",
+  "short_name": "Stitch",
+  "description": "The Ortiz family's tasks, extras and Merit bank",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F3F4F8",
+  "theme_color": "#4B4FE0",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

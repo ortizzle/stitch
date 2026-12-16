@@ -1,0 +1,66 @@
+// Stitch smoke test: node tools/test_smoke.js [port]
+const { chromium } = require('playwright');
+const PORT = process.argv[2] || 4520, URL = `http://localhost:${PORT}/index.html`;
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error' && !/fonts|Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  await p.goto(URL); await p.waitForTimeout(400);
+  ok(await p.locator('text=Whose phone is this?').count() > 0, 'fresh start asks whose phone');
+  // a sibling app's data on this phone: River logged a workout today
+  await p.evaluate(() => { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Phoenix' }).format(new Date()); localStorage.setItem('pack_data', JSON.stringify({ records: { w1: { id: 'w1', type: 'workout', member: 'river', date: d, min: 25, act: 'walk' } } })); });
+  await p.click('.modal-box button:has-text("River")'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => all('task').length === SEED_TASKS.length), 'routine library seeded');
+  ok(await p.locator('.next').count() === 1, 'Next up card shows');
+  ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_pack'); return r && isDone(r) && r.auto_done; }), 'Howler Pack task ticked itself from pack_data');
+  // tap a routine row → done, persists, undo works
+  const row = p.locator('.item:has-text("Make your bed")'); if (await row.count()) await row.first().click(); else await p.click('.next .btn.big');
+  await p.waitForTimeout(200);
+  const doneN = await p.evaluate(() => listFor('river', AZ.today()).filter(isDone).length);
+  ok(doneN >= 2, 'tapping a task marks it done');
+  await p.reload(); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => listFor('river', AZ.today()).filter(isDone).length) === doneN, 'done survives reload');
+  // bank: merit from done tasks
+  const merit = await p.evaluate(() => bank('river').merit); ok(merit > 0, 'Bank shows earned Merit: ' + merit);
+  // parent sends a timed dollar extra with steps to River, via the engine
+  await p.evaluate(() => { const n = Date.now(); put({ id: 'x_t1', type: 'inst', kind: 'extra', kid: 'river', title: 'Car clean', pay: 'usd', merit: 500, steps: [{ at: n + 3600e3, amt: 500 }, { at: n + 7200e3, amt: 300 }], est: 40, date: AZ.today(), sent: true, from: 'chris', status: 'open' }); render(); });
+  ok(await p.locator('.next .ti').innerText() === 'Car clean', 'parent-sent extra goes to the top of Next up');
+  await p.click('.next .btn.big'); await p.waitForTimeout(200);
+  ok(await p.locator('text=Start · lock in $5').count() === 1, 'timer screen offers Start · lock in $5');
+  await p.click('text=Start · lock in $5'); await p.waitForTimeout(1300);
+  ok(/0:0[1-2]/.test(await p.locator('#clock').innerText()), 'stopwatch runs after Start');
+  await p.click('text=Finished'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => { const r = get('x_t1'); return r.status === 'done' && r.earned === 500 && r.took === 0; }), 'Finished keeps the locked $5 and records the time');
+  ok(await p.evaluate(() => bank('river').cents) === 500, 'Bank money shows $5');
+  // lock window passed → drops a step
+  await p.evaluate(() => { const n = Date.now(); put({ id: 'x_t2', type: 'inst', kind: 'extra', kid: 'river', title: 'Slow job', merit: 20, steps: [{ at: n + 3600e3, amt: 20 }, { at: n + 7200e3, amt: 10 }], est: 10, date: AZ.today(), status: 'started', startedAt: n - 3600e3, lockedAmt: 20, lockUntil: n - 1 }); finishTask(get('x_t2')); });
+  ok(await p.evaluate(() => get('x_t2').earned) === 10, 'finishing after the lock window drops one step');
+  // expired extra disappears; owed stays
+  await p.evaluate(() => { const n = Date.now(); put({ id: 'x_e', type: 'inst', kind: 'extra', kid: 'river', title: 'Gone', merit: 5, steps: [{ at: n - 60e3, amt: 5 }], date: AZ.today(), status: 'open' }); put({ id: 'x_o', type: 'inst', kind: 'extra', kid: 'river', title: 'Owed one', owed: true, merit: 5, steps: [{ at: n - 60e3, amt: 5 }], date: AZ.today(), status: 'open' }); go('today'); });
+  ok(await p.locator('text=Gone').count() === 0 && await p.locator('text=Owed one').count() > 0, 'expired extra hides, owed one stays');
+  // swap and delete-with-tombstone
+  await p.evaluate(() => { for (let i = 0; i < 3; i++) put({ id: 'k' + i, type: 'kudos', kid: 'river', by: 'kat', trait: 'kind', amt: 60, date: AZ.today(), at: Date.now() }); go('bank'); });
+  await p.click('button:has-text("30 min screen")'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => bank('river').screen) === 30, 'swap Merit for 30 min screen time');
+  await p.evaluate(() => { del('k0'); }); await p.reload(); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => DB.records.k0.deleted === true && !get('k0')), 'delete is a tombstone and stays deleted after reload');
+  // weekly fade
+  ok(await p.evaluate(() => { const t = get('task_fold'); const r = routineFor(t, 'river', '2026-12-19'); return payNow(r, AZ.at('2026-12-20', '20:00')) === 30 && payNow(r, AZ.at('2026-12-21', '20:00')) === 15 && routineFor(t, 'river', '2026-12-22') === null; }), 'weekly fold: full Sun, half Mon, then leaves the list');
+  ok(await p.evaluate(() => AZ.weekKey('2026-12-20') === '2026-12-14' && AZ.weekKey('2026-12-21') === '2026-12-21'), 'weeks run Monday to Sunday');
+  // parent side: sample data screens
+  await p.evaluate(() => { Local.set('me', 'chris'); go('family'); });
+  await p.click('text=Preview with sample data').catch(async () => { await p.evaluate(() => go('settings')); await p.click('text=Preview with sample data'); });
+  await p.waitForTimeout(300);
+  for (const v of ['family', 'check', 'library', 'report', 'settings']) { await p.evaluate(v => go(v), v); await p.waitForTimeout(150); ok(await p.locator('#app h1').count() > 0, 'parent screen renders: ' + v); }
+  await p.evaluate(() => go('check'));
+  ok(await p.locator('text=Organize the garage shelves').count() > 0, 'pitch waits in tonight\'s check');
+  await p.evaluate(() => go('family')); await p.click('text=+ Send a task'); await p.waitForTimeout(200);
+  ok(await p.locator('.modal-box >> text=Quick picks').count() > 0, 'send sheet opens');
+  await p.click('.modal-box [aria-label="Close"]');
+  // wide content check at 390px
+  for (const v of ['family', 'check', 'report', 'kid']) { await p.evaluate(v => go(v, { kid: 'sedona' }), v); const w = await p.evaluate(() => document.documentElement.scrollWidth); ok(w <= 390, 'no sideways scroll on ' + v + ' (' + w + ')'); }
+  const small = await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return r.height && r.height < 40 && !b.classList.contains('link'); }).map(b => b.textContent.trim().slice(0, 20)));
+  ok(small.length === 0, 'tap targets ≥ 40px ' + JSON.stringify(small));
+  ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
+  await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
+})();

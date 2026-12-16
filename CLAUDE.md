@@ -1,0 +1,45 @@
+# Stitch: notes for Claude
+
+The Ortiz family's task, Extras and Merit-bank app. Parents (Chris, Kat) send and check tasks; the kids (Sedona, River) do them on their phones and earn Merit or dollars, which they swap for weekend screen time or cash. It follows the family-app standards skill (`family-app-standards`): read it before changing anything. Designed on a mockup canvas in Dec 2026 (directions A–D, themes, Extras, Bank); the chosen layout is **D: a Next up card on top of a list grouped by time of day**.
+
+> **This repo will be public** (GitHub Pages on a free account). Keep names of people outside the family (the girls' tutor, teachers) and any token or key out of every tracked file. Family data lives only in the private Gist.
+
+## Shape of the code
+
+- **`index.html` is the whole app**: inline CSS and JS, no build step. Sections are marked `// ────`: helpers, dates, storage, sync, people/settings, routine library, instances, doing things, Bank, other apps, Next up, then UI (modal/toast, kid screens, parent screens, sample data, boot).
+- **`sw.js`**: network-first for `/stitch/` only, so a reopen picks up a new version; it never touches the Gist API or the other family apps. Bump `SHELL` when the cached file list changes, and `APP_VERSION` with notable releases.
+- **DOM**: build with `h()`, events with `addEventListener`. No `innerHTML`, no inline `onclick`, no `alert`/`confirm`/`prompt` (use `sheet`, `confirmSheet`, `toast`).
+- **Dates**: always `AZ` (America/Phoenix). `AZ.addDays` uses `toISOString` on a UTC-midnight date: pure calendar arithmetic, safe. Never derive "today" from it. Weeks run **Mon–Sun** (`AZ.weekKey`), like the Howler Pack.
+- **Tests**: `node tools/test_smoke.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
+
+## Data (one private Gist file, `stitch.json`, `{ records }`)
+
+Every record has `id`, `type`, `updatedAt`; change records only through `put` / `patch` / `del`. Deletes are tombstones (kept 180 days). Sync is fetch → merge (newest wins) → write, and **a failed fetch writes nothing**.
+
+| type | what |
+|---|---|
+| `task` | the routine library: `kids`, `days` + `slot` (daily) or `weekly` + `startDay`/`dueDay`, `merit`, `by` (on-time bonus), `auto` (`study`/`reading`/`pack`) + `target` minutes per kid, `signoff` |
+| `inst` | a task on a kid's list. Routine copies are **virtual** until touched, with deterministic ids `d_<task>_<kid>_<date>` / `w_<task>_<kid>_<cycleStart>`, so two phones can't mint two. Sent tasks and Extras are stored (`kind:'extra'`, `kid`, or `kids` for "first to take it" until `claimedBy`). Fields: `pay` (`merit`/`usd`; amounts in points or **cents**), `merit` (the amount), `steps` `[{at, amt}]`, `owed`, `est`, `photo` (required), `note`, `boost`, `sent`/`from`, `status` (`open`/`started`/`done`/`verified`/`rejected`), `startedAt`, `lockedAmt`, `lockUntil`, `finishedAt`, `took` (min), `earned`, `signoff`/`signed`, `photoData` (dropped after 14 days) |
+| `kudos` | "Caught being…": parents only, `amt` from settings |
+| `tutor` | `tutor_<kid>_<date>`: work / effort / respect + note, logged by a parent; `work:'yes'` signs off that day's homework, `respect:'great'` adds `bonus` |
+| `swap` | Merit → `usd` (cents) or `screen` (minutes) |
+| `screen` | a weekend screen-time booking: `day`, `start`, `mins`, `status` `asked`/`ok`/`no` |
+| `payout` | cash handed over (Stitch only keeps track; it never moves money) |
+| `pitch` | a job a kid proposes with her price; parents approve, counter (`counterCents`, `counterNote`) or decline; approval creates an Extra `x_<pitch>` |
+| `goal` | `goal_<kid>`: savings goal |
+| `settings` | singleton `v`: `meritPerDollar` 50, `meritPer30` 150, `screenCapMin` 180, `ontime` 5, `kudos` 10, `respect` 10, `lockFactor` 1.5 |
+| `profile` | `profile_<person>`: chosen theme |
+
+**Balances are derived, never stored** (`bank(kid)`): earned (done and not waiting on sign-off) + kudos + tutor bonuses − swaps − bookings − payouts.
+
+## Rules that are the point (Chris, Dec 16, 2026)
+
+- **Start / Finished.** Start locks the price showing at that moment (`lockedAmt`); Finished records `took`. The locked price holds for `est × lockFactor`, then drops one step. Without Start, a task pays what it's worth at the moment of Done.
+- **Extras fade.** `steps`: e.g. $5 by 4:00, $3 by 5:30, then an Extra nobody started expires; an **Owed** one (cleaning up her own mess) never expires: it pays nothing after the last step but stays on the list.
+- **Weekly tasks**: full Merit through `dueDay`, half the next day, then they leave the list and count as missed in the report. Send an Owed task when one lingers.
+- **Cash isn't capped** (Chris). Dollars come from paid Extras, approved pitches and Merit swaps.
+- **Screen time** is the top reward: weekend only, capped by `screenCapMin`, booked by the kid and confirmed by a parent; family time and obligations come first. Folding laundry in front of a show is quiet free screen time: never mention it in the app.
+- **Homework needs a real sign-off**: the tutor's report (logged by a parent in Tonight's check on tutoring days: Sedona Sun & Wed, River Mon & Tue) or a parent's tap. Respect toward the tutor matters.
+- **Nightly check**: parents confirm the day in one tap or send items back with **Not quite** (back on her list with the note, amount comes off).
+- **Other apps tick tasks** on the kid's own phone only (same origin, read only): Ad Astra (Sedona) / Wayfinder (River) IndexedDB `<ns>db` → study and reading minutes; Howler Pack `pack_data` → any workout; Wonder Jar `wonderjar_data` → shown, never paid. `readIDB` checks `indexedDB.databases()` first and aborts any upgrade, so it can **never create** another app's database.
+- **Themes**: clean default; each person picks Scrapbook, Pencil or Crochet (Crochet still needs a readability pass).
