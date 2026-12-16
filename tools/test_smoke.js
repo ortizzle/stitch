@@ -87,8 +87,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const sl = await p.$$eval('a.item', as => as.map(a => a.getAttribute('href')));
   await p.evaluate(() => { Local.set('me', 'river'); go('me'); });
   const rl = await p.$$eval('a.item', as => as.map(a => a.getAttribute('href')));
-  ok(JSON.stringify(sl) === JSON.stringify(['../ad-astra/', '../howler-pack/', '../wonder-jar/']) && JSON.stringify(rl) === JSON.stringify(['../wayfinder/', '../howler-pack/', '../wonder-jar/']), 'Me tab links each girl to her own apps');
+  ok(JSON.stringify(sl) === JSON.stringify(['../ad-astra/', '../howler-pack/', '../wonder-jar/?kid=sedona']) && JSON.stringify(rl) === JSON.stringify(['../wayfinder/', '../howler-pack/', '../wonder-jar/?kid=river']), 'Me tab links each girl to her own apps');
   ok(await p.locator('a.item:has-text("Howler Pack") >> text=✓ linked').count() === 1, 'an app with data on this phone shows as linked');
+  // School: Sedona's Ad Astra data on this phone feeds her School card, deep links and a summary for parents
+  await p.evaluate(() => new Promise(res => { const r = indexedDB.open('adastra_db', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const db = r.result, today = AZ.today();
+    const data = { records: { a1: { id: 'a1', type: 'assess', title: 'Physics test · Dynamics', date: AZ.addDays(today, 2), score: null }, a2: { id: 'a2', type: 'assess', title: 'Old quiz', date: AZ.addDays(today, -3), score: null },
+      m1: { id: 'm1', type: 'miss', due: today }, m2: { id: 'm2', type: 'miss', due: today }, m3: { id: 'm3', type: 'miss', due: AZ.addDays(today, 4) }, l1: { id: 'l1', type: 'log', mode: 'quiz', date: today, seconds: 1500 } } };
+    const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(data, 'data'); tx.oncomplete = () => { db.close(); res(); }; }; }));
+  await p.evaluate(async () => { PARENT_UNLOCKED = false; Local.set('me', 'sedona'); await readBridges('sedona'); applyAuto('sedona'); shareSchool('sedona'); go('today'); });
+  await p.waitForTimeout(200);
+  ok(await p.locator('.card:has-text("School") >> text=Physics test · Dynamics').count() === 1 && await p.locator('text=Old quiz').count() === 0, 'School card shows the upcoming test, not past ones');
+  ok(await p.locator('a[href="../ad-astra/#thread"]').count() >= 1 && await p.locator('a[href="../ad-astra/#growth"]:has-text("2 to review")').count() === 1, 'School card links to the next lesson and the 2 due reviews');
+  ok(await p.evaluate(() => { const r = listFor('sedona', AZ.today()).find(x => x.taskId === 'task_study'); return AZ.weekday(AZ.today()) % 6 === 0 || (r && isDone(r)); }), 'Study time ticked itself from 25 min in Ad Astra (weekdays)');
+  ok(await p.evaluate(() => JSON.stringify([deepLink({ auto: 'reading' }, 'sedona').href, deepLink({ auto: 'pack' }, 'river').href, deepLink({ auto: 'study' }, 'river').href])) === JSON.stringify(['../ad-astra/#reading', '../howler-pack/#log', '../wayfinder/#thread']), 'tasks deep-link to the right screen in each app');
+  ok(await p.evaluate(() => { const r = get('school_sedona'); return r && r.due === 2 && r.tests.length === 1; }), 'her phone shares a school summary for parents');
+  ok(await p.evaluate(() => get('task_homework').how && listFor('sedona', AZ.addDays(AZ.weekKey(AZ.today()), 1)).find(x => x.taskId === 'task_homework').how), 'homework carries what’s expected');
+  await p.evaluate(() => { const r = routineFor(get('task_homework'), 'sedona', AZ.addDays(AZ.weekKey(AZ.today()), 1)); expectSheet(r, 'sedona'); });
+  ok(await p.locator('.modal-box >> text=What’s expected').count() === 1 && await p.locator('.modal-box >> text=signs this off').count() === 1, 'homework opens a what’s-expected sheet with the sign-off note');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

@@ -144,7 +144,7 @@ body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-we
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v4 · links to your apps';
+const APP_VERSION = 'v5 · school card, tasks open her apps';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -309,10 +309,10 @@ const SEED_TASKS = [
   { id: 'bed', title: 'Make your bed', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
   { id: 'hair', title: 'Neat hair', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
   { id: 'dogs_am', title: 'Feed the dogs breakfast', kids: ['sedona'], days: EVERY, slot: 'morning', merit: 5, by: '08:00', cat: 'pets' },
-  { id: 'homework', title: 'Homework complete', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'afterschool', merit: 15, cat: 'school', signoff: true },
-  { id: 'study', title: 'Study time', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'afterschool', merit: 15, cat: 'school', auto: 'study', target: { sedona: 20, river: 15 } },
+  { id: 'homework', title: 'Homework complete', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'afterschool', merit: 15, cat: 'school', signoff: true, how: 'Check Schoology for anything due tomorrow · finish every assignment · put it in your bag. Your tutor or Mom or Dad signs it off.' },
+  { id: 'study', title: 'Study time', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'afterschool', merit: 15, cat: 'school', auto: 'study', target: { sedona: 20, river: 15 }, how: 'Tap to open your study app right where you left off: reviews first, then your next lesson.' },
   { id: 'sunny', title: 'Feed Sunny', kids: ['river'], days: EVERY, slot: 'afterschool', merit: 10, by: '17:00', cat: 'pets' },
-  { id: 'reading', title: 'Reading time', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'anytime', merit: 15, cat: 'school', auto: 'reading', target: { sedona: 20, river: 20 } },
+  { id: 'reading', title: 'Reading time', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'anytime', merit: 15, cat: 'school', auto: 'reading', target: { sedona: 20, river: 20 }, how: 'Read your book, then log the minutes: tap to open the reading log.' },
   { id: 'wk_study', title: 'Weekend study', kids: ['sedona', 'river'], days: WEEKEND, slot: 'anytime', merit: 20, cat: 'school', auto: 'study', target: { sedona: 45, river: 20 } },
   { id: 'wk_read', title: 'Weekend reading', kids: ['sedona', 'river'], days: WEEKEND, slot: 'anytime', merit: 20, cat: 'school', auto: 'reading', target: { sedona: 45, river: 30 } },
   { id: 'pack', title: 'Howler Pack updated', kids: ['sedona', 'river'], days: EVERY, slot: 'anytime', merit: 10, cat: 'body', auto: 'pack' },
@@ -320,11 +320,11 @@ const SEED_TASKS = [
   { id: 'set_table', title: 'Set the table', kids: ['river'], days: EVERY, slot: 'evening', merit: 5, by: '18:00', cat: 'kitchen' },
   { id: 'clear_table', title: 'Clear the table', kids: ['river'], days: EVERY, slot: 'evening', merit: 5, cat: 'kitchen' },
   { id: 'dishes', title: 'Put away the dishes', kids: ['sedona'], days: EVERY, slot: 'evening', merit: 10, cat: 'kitchen' },
-  { id: 'tidy', title: 'Tidy your room', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'room' },
+  { id: 'tidy', title: 'Tidy your room', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'room', how: 'Clothes in the hamper or put away, floor clear, desk clear.' },
   { id: 'teeth_pm', title: 'Brush your teeth before bed', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
   { id: 'laundry', title: 'Do your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 20, cat: 'room' },
   { id: 'fold', title: 'Fold and put away your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 30, cat: 'room', note: 'Full Merit by Sunday night, half on Monday.' },
-  { id: 'cleaners', title: 'Clean your room for the cleaners', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 1, merit: 40, cat: 'room', note: 'Before Wednesday morning: full by Monday night, half on Tuesday.' },
+  { id: 'cleaners', title: 'Clean your room for the cleaners', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 1, merit: 40, cat: 'room', note: 'Before Wednesday morning: full by Monday night, half on Tuesday.', how: 'Everything off the floor, bed made, desk and dresser cleared so they can dust and vacuum.' },
 ];
 SEED_TASKS.forEach((t, i) => { t.order = i; });
 const QUICK = [   // quick picks on the parent's Send sheet
@@ -334,9 +334,10 @@ const QUICK = [   // quick picks on the parent's Send sheet
   { title: 'Room reset', merit: 20, slot: 'evening', cat: 'room', est: 20, photo: true },
 ];
 function seedLibrary() {
+  if (get('seeded') && !get('seeded_how')) { SEED_TASKS.forEach(t => { const cur = get('task_' + t.id); if (cur && t.how && cur.how == null) put(Object.assign({}, cur, { how: t.how })); }); put({ id: 'seeded_how', type: 'flag', at: Date.now() }); }
   if (get('seeded')) return;
   SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) put(Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true })); });
-  put({ id: 'seeded', type: 'flag', at: Date.now() });
+  put({ id: 'seeded', type: 'flag', at: Date.now() }); put({ id: 'seeded_how', type: 'flag', at: Date.now() });
 }
 function tasks() { return all('task').filter(t => t.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)); }
 
@@ -350,11 +351,11 @@ function routineFor(t, kid, date) {
   if (t.weekly) {
     const start = cycleStart(t, date), id = 'w_' + t.id.replace(/^task_/, '') + '_' + kid + '_' + start, due = dueDate(t, start), rec = DB.records[id];
     if (date > AZ.addDays(due, 1) && !(rec && !rec.deleted && isDone(rec))) return null;   // after the half-Merit day it leaves the list (the report counts it as missed)
-    return Object.assign({ id, type: 'inst', kind: 'weekly', taskId: t.id, kid, date: start, due: dueDate(t, start), title: t.title, merit: t.merit, cat: t.cat, slot: 'anytime', note: t.note, status: 'open' }, DB.records[id] && !DB.records[id].deleted ? DB.records[id] : {});
+    return Object.assign({ id, type: 'inst', kind: 'weekly', taskId: t.id, kid, date: start, due: dueDate(t, start), title: t.title, merit: t.merit, cat: t.cat, slot: 'anytime', note: t.note, how: t.how, status: 'open' }, DB.records[id] && !DB.records[id].deleted ? DB.records[id] : {});
   }
   if (!t.days.includes(AZ.weekday(date))) return null;
   const id = 'd_' + t.id.replace(/^task_/, '') + '_' + kid + '_' + date;
-  return Object.assign({ id, type: 'inst', kind: 'routine', taskId: t.id, kid, date, title: t.title, merit: t.merit, by: t.by, slot: t.slot, cat: t.cat, auto: t.auto, target: t.target && t.target[kid], signoff: t.signoff, status: 'open' }, DB.records[id] && !DB.records[id].deleted ? DB.records[id] : {});
+  return Object.assign({ id, type: 'inst', kind: 'routine', taskId: t.id, kid, date, title: t.title, merit: t.merit, by: t.by, slot: t.slot, cat: t.cat, auto: t.auto, target: t.target && t.target[kid], signoff: t.signoff, how: t.how, status: 'open' }, DB.records[id] && !DB.records[id].deleted ? DB.records[id] : {});
 }
 function forKid(r, kid) { return r.kid === kid; }   // an Extra offered to both has no kid until one of them takes it
 function isDone(r) { return r.status === 'done' || r.status === 'verified'; }
@@ -437,20 +438,40 @@ async function readIDB(name) {   // never creates a database: an empty one would
     });
   } catch (e) { return null; }
 }
-const BRIDGE = { at: 0, study: {}, reading: {}, pack: {}, jar: {}, has: {} };
+const BRIDGE = { at: 0, study: {}, reading: {}, pack: {}, jar: {}, has: {}, school: null, note: null };
+const STUDY_APP = { adastra: { name: 'Ad Astra', path: '../ad-astra/' }, wayfinder: { name: 'Wayfinder', path: '../wayfinder/' } };
+// Deep links: each task opens the other app on the exact screen (shortcuts those apps already support)
+function deepLink(r, kid) {
+  const app = STUDY_APP[person(kid).study];
+  if (r.auto === 'study' && app) return { href: app.path + '#thread', label: 'Open ' + app.name };
+  if (r.auto === 'reading' && app) return { href: app.path + '#reading', label: 'Log reading in ' + app.name };
+  if (r.auto === 'pack') return { href: '../howler-pack/#log', label: 'Log it in the Howler Pack' };
+  if (r.cat === 'school' && app) return { href: app.path + '#thread', label: 'Open ' + app.name };
+  return null;
+}
 async function readBridges(kid) {
   const p = person(kid); if (!p.study) return;
   const ns = p.study === 'adastra' ? 'adastra_' : 'wayfinder_';
   const study = (await readIDB(ns + 'db')) || readJSON(ns + 'data');
-  const st = {}, rd = {};
+  const st = {}, rd = {}, today = AZ.today(), soon = AZ.addDays(today, 14);
+  let school = null;
   if (study && study.records) {
-    BRIDGE.has.study = true;
+    BRIDGE.has.study = true; school = { tests: [], due: 0, daily: false };
     for (const id in study.records) {
-      const r = study.records[id]; if (!r || r.deleted || !r.date) continue;
-      if (r.type === 'log') { const m = r.minutes != null ? r.minutes : (r.seconds || 0) / 60; if (r.mode === 'read') rd[r.date] = (rd[r.date] || 0) + m; else if (r.mode !== 'readfin') st[r.date] = (st[r.date] || 0) + m; }
-      else if (r.type === 'focus') st[r.date] = (st[r.date] || 0) + (r.minutes || 0);
+      const r = study.records[id]; if (!r || r.deleted) continue;   // misses have no date, only a due day
+      if (r.type === 'log' && r.date) { const m = r.minutes != null ? r.minutes : (r.seconds || 0) / 60; if (r.mode === 'read') rd[r.date] = (rd[r.date] || 0) + m; else if (r.mode !== 'readfin') st[r.date] = (st[r.date] || 0) + m; if (r.unitId === '__daily__' && r.date === today) school.daily = true; }
+      else if (r.type === 'assess' && r.score == null && r.date && r.date >= today && r.date <= soon) school.tests.push({ title: r.title || 'Test', date: r.date, kind: r.kind || 'test' });
+      else if (r.type === 'miss' && (!r.due || r.due <= today)) school.due++;
+      else if (r.type === 'focus' && r.date) st[r.date] = (st[r.date] || 0) + (r.minutes || 0);
     }
+    school.tests.sort((a, b) => a.date.localeCompare(b.date)); school.tests = school.tests.slice(0, 6);
   }
+  BRIDGE.school = school;
+  try {   // the daily note Claude writes for her study app (a public file on the same site)
+    const res = await fetch(STUDY_APP[p.study].path + 'week-note.json', { cache: 'no-cache' });
+    const n = res.ok ? await res.json() : null, wkStart = AZ.addDays(today, -AZ.weekday(today));
+    BRIDGE.note = n && typeof n.text === 'string' && (n.day === today || (!n.day && n.week === wkStart)) ? n.text : null;
+  } catch (e) { BRIDGE.note = null; }
   const pack = readJSON('pack_data'), pk = {};
   if (pack && pack.records) { BRIDGE.has.pack = true; for (const id in pack.records) { const r = pack.records[id]; if (r && !r.deleted && r.type === 'workout' && r.member === kid && r.date) pk[r.date] = (pk[r.date] || 0) + (r.min || 0); } }
   const jar = readJSON('wonderjar_data'), jr = {};
@@ -465,6 +486,12 @@ function autoProgress(r) {   // minutes so far (or 1/0 for the Pack)
   return 0;
 }
 function autoMet(r) { return r.auto === 'pack' ? autoProgress(r) > 0 : autoProgress(r) >= (r.target || 20); }
+// Her phone shares a small school summary (tests coming, reviews due) so parents see it in her view.
+function shareSchool(kid) {
+  if (PREVIEW || Local.get('me', '') !== kid || !BRIDGE.school) return;
+  const id = 'school_' + kid, cur = get(id) || {}, next = { tests: BRIDGE.school.tests, due: BRIDGE.school.due, daily: BRIDGE.school.daily, date: AZ.today() };
+  if (JSON.stringify({ tests: cur.tests, due: cur.due, daily: cur.daily, date: cur.date }) !== JSON.stringify(next)) put(Object.assign({ id, type: 'school', kid, at: Date.now() }, next));
+}
 // Only the kid's own phone ticks her auto tasks: it is the only phone that can see her apps.
 function applyAuto(kid) {
   if (PREVIEW || Local.get('me', '') !== kid || !BRIDGE.at) return;
@@ -546,6 +573,36 @@ function drawNav() {
   items.forEach(([v, label, ic, badge]) => nav.appendChild(h('button', { class: VIEW === v || (VIEW === 'task' && v === 'today') ? 'on' : '', onclick: () => go(v), 'aria-label': label }, icon(ic), label, badge ? h('span', { class: 'badge', text: badge }) : null)));
 }
 
+// ───────────────────────── school: what's expected, straight from her study app
+function richLine(t) {   // **bold** → <b>, everything else plain text (never innerHTML)
+  const span = h('span'); String(t).split(/(\*\*[^*]+\*\*)/).forEach(part => { if (/^\*\*[^*]+\*\*$/.test(part)) span.appendChild(h('b', { text: part.slice(2, -2) })); else if (part) span.appendChild(document.createTextNode(part)); }); return span;
+}
+function testWhen(date) { const n = Math.round((AZ.at(date, '12:00') - AZ.at(AZ.today(), '12:00')) / 86400000); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : AZ.dayName(date).slice(0, 3) + ' · in ' + n + ' days'; }
+function schoolCard(kid) {
+  const app = STUDY_APP[person(kid).study], sc = BRIDGE.school, note = BRIDGE.note;
+  if (!app || (!sc && !note)) return null;
+  const card = h('div', { class: 'card stack', style: 'gap:10px' }, h('div', { class: 'between' }, h('b', { style: 'font-size:16px', text: 'School' }), h('span', { class: 'small muted', text: 'from ' + app.name })));
+  if (note) { const first = note.split(/\n\s*\n/)[0]; card.appendChild(h('div', { class: 'small', style: 'line-height:1.45' }, richLine(first))); }
+  if (sc && sc.tests.length) card.appendChild(h('div', { class: 'stack', style: 'gap:4px' }, sc.tests.slice(0, 3).map(t => h('div', { class: 'between small' }, h('span', { style: 'font-weight:600', text: t.title }), h('span', { class: 'muted', style: 'white-space:nowrap', text: testWhen(t.date) })))));
+  const row = h('div', { class: 'row', style: 'flex-wrap:wrap' });
+  row.appendChild(h('a', { class: 'btn', style: 'flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none', href: app.path + '#thread' }, 'Continue studying ›'));
+  if (sc && sc.due) row.appendChild(h('a', { class: 'btn ghost', style: 'display:flex;align-items:center;text-decoration:none', href: app.path + '#growth' }, sc.due + ' to review'));
+  card.appendChild(row);
+  return card;
+}
+function expectSheet(r, kid) {
+  const link = deepLink(r, kid);
+  sheet(r.title, (b, close) => {
+    if (r.how) b.appendChild(h('div', { class: 'card stack', style: 'gap:6px' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'What’s expected' }), h('div', { style: 'line-height:1.45' }, r.how)));
+    if (r.note) b.appendChild(h('div', { class: 'note' }, h('b', { text: (r.from ? person(r.from).title + '’s' : 'A') + ' note' }), r.note));
+    if (r.cat === 'school' && BRIDGE.school && BRIDGE.school.tests.length) b.appendChild(h('div', { class: 'card small' }, h('b', { text: 'Coming up: ' }), BRIDGE.school.tests.slice(0, 3).map(t => t.title + ' (' + testWhen(t.date) + ')').join(' · ')));
+    if (r.signoff) b.appendChild(h('div', { class: 'small muted', text: 'Your tutor or Mom or Dad signs this off. The Merit counts once they do.' }));
+    if (link) b.appendChild(h('a', { class: 'btn ghost big', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: link.href }, link.label + ' ›'));
+    if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
+    else b.appendChild(h('div', { class: 'small muted', text: 'This one ticks itself when you finish in the app.' }));
+  });
+}
+
 // ───────────────────────── kid screens
 const KID_VIEWS = {};
 KID_VIEWS.today = function (app) {
@@ -559,6 +616,7 @@ KID_VIEWS.today = function (app) {
   // Next up
   const queue = nextUp(list).filter(r => !SKIP.has(r.id)), nx = queue[0] || nextUp(list)[0];
   if (nx) col.appendChild(nextCard(nx, kid));
+  const sc = schoolCard(kid); if (sc) col.appendChild(sc);
   // Open extras (first to take it)
   const ox = openExtras(kid);
   if (ox.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open extras · first to take it' })); ox.forEach(r => col.appendChild(extraCard(r, kid))); }
@@ -571,7 +629,7 @@ KID_VIEWS.today = function (app) {
     if (!items.length && !jar) return;
     col.appendChild(h('div', { class: 'eyebrow', text: sl.label }));
     const l = h('div', { class: 'list' }); items.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l);
-    if (jar) l.appendChild(h('a', { class: 'item', href: '../wonder-jar/', style: 'text-decoration:none;color:inherit' }, h('span', { class: 'dot' }), h('span', { class: 't' }, h('b', { text: "Tonight's happy thought" }), h('span', { text: 'Wonder Jar · just for you' })), h('span', { class: 'amt dim', text: '›' })));
+    if (jar) l.appendChild(h('a', { class: 'item', href: '../wonder-jar/?kid=' + kid, style: 'text-decoration:none;color:inherit' }, h('span', { class: 'dot' }), h('span', { class: 't' }, h('b', { text: "Tonight's happy thought" }), h('span', { text: 'Wonder Jar · just for you' })), h('span', { class: 'amt dim', text: '›' })));
   });
   if (weekly.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'This week' })); const l = h('div', { class: 'list' }); weekly.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l); }
   const done = list.filter(isDone);
@@ -592,11 +650,12 @@ function nextCard(r, kid) {
   const card = h('div', { class: 'next' },
     h('div', { class: 'between' }, h('span', { class: 'k', text: 'Next up · ' + (r.carried ? 'from earlier' : r.by ? 'by ' + AZ.hm12(r.by) : slotOf(r.slot).label.toLowerCase()) }), payBadge(r)),
     h('div', { class: 'ti', text: r.title }));
+  if (r.how) card.appendChild(h('div', { class: 'small muted', style: 'line-height:1.4', text: r.how }));
   if (r.note) card.appendChild(h('div', { class: 'note' }, h('b', { text: (r.from ? person(r.from).title + "'s" : 'A') + ' note for today' }), r.note));
   if (r.steps && r.steps.length) card.appendChild(stepsBar(r));
   if (r.owed) card.appendChild(h('div', { class: 'small muted', text: 'Owed: it stays on your list until it’s done. Quick means more.' }));
   card.appendChild(h('div', { class: 'row' },
-    h('button', { class: 'btn big', style: 'flex:1', onclick: () => timed || r.photo ? go('task', { id: r.id }) : quickDone(r) }, r.status === 'started' ? 'Keep going' : timed ? 'Start · lock in ' + fmtPay(r, payNow(r)) : 'Done'),
+    h('button', { class: 'btn big', style: 'flex:1', onclick: () => timed || r.photo ? go('task', { id: r.id }) : (r.signoff || deepLink(r, kid)) ? expectSheet(r, kid) : quickDone(r) }, r.status === 'started' ? 'Keep going' : timed ? 'Start · lock in ' + fmtPay(r, payNow(r)) : 'Done'),
     h('button', { class: 'btn ghost', style: 'min-height:52px', onclick: () => { SKIP.add(r.id); render(); } }, 'Later')));
   return card;
 }
@@ -616,7 +675,7 @@ function extraCard(r, kid) {
 function itemRow(r, kid) {
   const d = isDone(r), wait = r.status === 'done' && r.signoff && !r.signed;
   const sub = [];
-  if (r.auto) sub.push(r.auto === 'pack' ? 'Checks itself from the Howler Pack' : 'Checks itself · ' + Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min');
+  if (r.auto) sub.push(r.auto === 'pack' ? 'Tap to log it · checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min · tap to open · checks itself');
   if (r.kind === 'weekly' && !d) sub.push(AZ.today() <= r.due ? 'Full Merit through ' + AZ.dayName(r.due) : 'Half Merit today, last chance');
   if (r.by && !d) sub.push('By ' + AZ.hm12(r.by) + ' for +' + settings().ontime + ' extra');
   if (r.note) sub.push(r.note);
@@ -632,9 +691,10 @@ function itemRow(r, kid) {
   return row;
 }
 function tapItem(r, kid) {
-  if (r.auto && !isDone(r)) { toast('This one ticks itself when you finish in ' + (r.auto === 'pack' ? 'the Howler Pack' : person(kid).study === 'adastra' ? 'Ad Astra' : 'Wayfinder')); return; }
+  if (r.auto && !isDone(r)) { const link = deepLink(r, kid); if (link) location.href = link.href; return; }
   if (isDone(r)) { if (r.auto_done || r.verified) return; sheet(r.title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Marked done at ' + AZ.clock(r.finishedAt) + '.' })); b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { undoTask(r); close(); render(); } }, 'Not done yet · undo')); }); return; }
   if ((r.steps && r.steps.length) || r.est || r.photo || r.status === 'started') { go('task', { id: r.id }); return; }
+  if (r.how || r.signoff || r.note) { expectSheet(r, kid); return; }
   quickDone(r);
 }
 function quickDone(r) {
@@ -778,7 +838,7 @@ function appsCard(id) {
   const keys = [person(id).study, 'pack', 'jar'].filter(Boolean);
   const l = h('div', { class: 'list' });
   keys.forEach(k => { const a = FAMILY_APPS[k], seen = BRIDGE.has[a.has];
-    l.appendChild(h('a', { class: 'item', href: a.path, style: 'text-decoration:none;color:inherit' },
+    l.appendChild(h('a', { class: 'item', href: a.path + (k === 'jar' ? '?kid=' + id : ''), style: 'text-decoration:none;color:inherit' },
       h('img', { src: a.path + 'icon.svg', alt: '', width: 40, height: 40, style: 'border-radius:10px;flex:none' }),
       h('span', { class: 't' }, h('b', { text: a.name }), h('span', { text: a.what })),
       h('span', { class: 'small', style: 'font-weight:700;white-space:nowrap;color:' + (seen ? 'var(--good)' : 'var(--muted)'), text: seen ? '✓ linked' : 'Open ›' }))); });
@@ -851,6 +911,10 @@ PARENT_VIEWS.kid = function (app) {
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   col.appendChild(h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Merit' }), h('div', { class: 'v', text: b.merit })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Money' }), h('div', { class: 'v', text: money(b.cents) })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Screen' }), h('div', { class: 'v', text: mins(b.screen) }))));
   col.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn', style: 'flex:1', onclick: () => sendSheet({ kid }) }, '+ Send ' + person(kid).name + ' a task'), h('button', { class: 'btn ghost', onclick: () => kudosSheet(kid) }, 'Kindness')));
+  const sch = get('school_' + kid);
+  if (sch) col.appendChild(h('div', { class: 'card stack', style: 'gap:6px' }, h('div', { class: 'between' }, h('b', { text: 'School' }), h('span', { class: 'small muted', text: 'from her phone · ' + AZ.pretty(sch.date) })),
+    sch.tests && sch.tests.length ? h('div', { class: 'stack', style: 'gap:4px' }, sch.tests.map(t => h('div', { class: 'between small' }, h('span', { style: 'font-weight:600', text: t.title }), h('span', { class: 'muted', text: AZ.pretty(t.date) })))) : h('div', { class: 'small muted', text: 'No tests in the next two weeks.' }),
+    h('div', { class: 'small', text: (sch.due ? plural(sch.due, 'review question') + ' due' : 'Reviews all caught up') + (sch.daily ? ' · daily three done' : '') })));
   col.appendChild(h('div', { class: 'small muted', text: 'Tap a task to add a note for today or raise what it’s worth.' }));
   const l = h('div', { class: 'list' });
   list.forEach(r => l.appendChild(h('button', { class: 'item', onclick: () => isDone(r) ? null : boostSheet(r) }, h('span', { class: 'dot' + (isDone(r) ? ' done' : '') }, isDone(r) ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null), h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: [r.kind === 'weekly' ? 'This week' : slotOf(r.slot).label, r.note, r.auto ? 'checks itself' : '', isDone(r) && r.took != null ? 'took ' + mins(r.took) : ''].filter(Boolean).join(' · ') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: isDone(r) ? fmtPay(r, r.earned || 0) : fmtPay(r, payNow(r)) }))));
@@ -1001,6 +1065,8 @@ function editTask(t) {
         body.appendChild(h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1' }, 'Shows up on', h('select', { class: 'f', onchange: e => { f.startDay = +e.target.value; } }, DAYS3.map((d, i) => h('option', { value: i, selected: f.startDay === i }, d)))), h('label', { class: 'f', style: 'flex:1' }, 'Full Merit through', h('select', { class: 'f', onchange: e => { f.dueDay = +e.target.value; } }, DAYS3.map((d, i) => h('option', { value: i, selected: f.dueDay === i }, d))))));
         body.appendChild(h('div', { class: 'small muted', text: 'Half Merit the day after, then it stays on the list as owed.' }));
       }
+      const how = h('textarea', { class: 'f', rows: 2, placeholder: 'What “done” looks like, in her words', oninput: e => { f.how = e.target.value.trim() || null; } }); how.value = f.how || '';
+      body.appendChild(h('label', { class: 'f' }, 'What’s expected (she sees this)', how));
       body.appendChild(h('label', { class: 'f' }, 'Merit', h('input', { class: 'f', type: 'number', inputmode: 'numeric', value: f.merit, onchange: e => { f.merit = parseInt(e.target.value, 10) || 0; } })));
       body.appendChild(h('button', { class: 'toggle' + (f.signoff ? ' on' : ''), onclick: () => { f.signoff = !f.signoff; draw(); } }, 'Needs a sign-off (tutor or parent)', h('i')));
       if (f.auto) body.appendChild(h('div', { class: 'small muted', text: 'Checks itself from ' + (f.auto === 'pack' ? 'the Howler Pack' : f.auto + ' minutes in Ad Astra / Wayfinder') + (f.target ? ': Sedona ' + f.target.sedona + ' min, River ' + f.target.river + ' min' : '') + '.' }));
@@ -1175,7 +1241,7 @@ async function boot() {
   render();
   if (!PREVIEW) {
     housekeeping();
-    if (!isParent(id)) { await readBridges(id); applyAuto(id); }
+    if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
     if (Sync.on()) { await Sync.pull(); if (!isParent(id)) applyAuto(id); }
     render();
   }
@@ -1185,7 +1251,7 @@ setInterval(() => { if (VIEW !== 'task' && !document.querySelector('.modal-overl
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW) return;
   const id = me(); if (!id) return;
-  if (!isParent(id)) { await readBridges(id); applyAuto(id); }
+  if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
   if (await Sync.pull()) { if (!isParent(id)) applyAuto(id); }
   if (!document.querySelector('.modal-overlay')) render();
 });
