@@ -144,7 +144,7 @@ body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-we
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v2 · crochet pass, start fresh';
+const APP_VERSION = 'v3 · one passcode for every phone';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1049,7 +1049,7 @@ PARENT_VIEWS.settings = function (app) {
   // sync
   col.appendChild(syncCard());
   // passcode
-  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Parent passcode' }), h('div', { class: 'small muted', text: Store.get('pass_hash') ? 'Set on this phone. The girls need it to open the parent view.' : 'Not set on this phone yet.' }), h('button', { class: 'btn ghost', onclick: setPasscode }, Store.get('pass_hash') ? 'Change passcode' : 'Set a passcode')));
+  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Parent passcode' }), h('div', { class: 'small muted', text: passHash() ? 'Set. It reaches every phone through family sync, so the girls’ phones are locked too.' : 'Not set yet. Set it here once: it travels to every phone through family sync.' }), h('button', { class: 'btn ghost', onclick: setPasscode }, passHash() ? 'Change passcode' : 'Set a passcode')));
   if (!isParent(me())) col.appendChild(h('button', { class: 'btn ghost big', onclick: () => { PARENT_UNLOCKED = false; go('today'); } }, 'Back to ' + person(me()).name + '’s view'));
   col.appendChild(h('button', { class: 'btn ghost big', onclick: enterPreview }, 'Preview with sample data'));
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Start fresh' }), h('div', { class: 'small muted', text: 'Clears all activity for everyone: done tasks, Extras, pitches, swaps, screen bookings, payouts, kindness and tutor reports, and goals. Your routines, rates, themes and sync stay. Use it after testing, before the girls start.' }),
@@ -1085,20 +1085,20 @@ async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new Text
 function setPasscode() {
   sheet('Parent passcode', (b, close) => {
     const p = h('input', { class: 'f', type: 'password', inputmode: 'numeric', placeholder: '4+ digits' });
-    b.append(p, h('button', { class: 'btn big', onclick: async () => { if (p.value.length < 4) { toast('At least 4 digits'); return; } Store.set('pass_hash', await sha(p.value)); close(); render(); toast('Passcode set'); } }, 'Save'));
+    b.append(p, h('button', { class: 'btn big', onclick: async () => { if (p.value.length < 4) { toast('At least 4 digits'); return; } put({ id: 'passcode', type: 'passcode', hash: await sha(p.value), by: me() }); Store.remove('pass_hash'); close(); render(); toast('Passcode set for every phone'); } }, 'Save'));
   });
 }
+// The passcode is ONE synced record, set on a parent's phone. A girl's phone can never create it, and there is
+// no "stop asking" on a girl's phone. Like every family app, it deters; it isn't real security.
+function passHash() { const r = get('passcode'); return (r && r.hash) || Store.get('pass_hash') || null; }
 function parentGate(onOk) {
-  const hash = Store.get('pass_hash');
-  if (!hash) { sheet('Parent view', (b, close) => { b.append(h('p', { class: 'muted', style: 'margin:0', text: 'No passcode is set on this phone yet. Set one now so the girls can’t open the parent view.' })); setPasscodeInline(b, () => { close(); onOk(); }); }); return; }
-  if (Store.get('parent_trust')) { onOk(); return; }
+  const hash = passHash();
+  if (!hash) { sheet('Parent view', (b, close) => { b.append(h('p', { class: 'muted', style: 'margin:0', text: 'Ask Mom or Dad to set the parent passcode in Stitch on their phone. Once this phone syncs, the parent view opens with it.' }), h('button', { class: 'btn big', onclick: close }, 'OK')); }); return; }
   sheet('Parent passcode', (b, close) => {
-    const p = h('input', { class: 'f', type: 'password', inputmode: 'numeric' }); let trust = false;
-    const tg = h('button', { class: 'toggle', onclick: () => { trust = !trust; tg.classList.toggle('on', trust); } }, 'Stop asking on this phone', h('i'));
-    b.append(p, tg, h('button', { class: 'btn big', onclick: async () => { if (await sha(p.value) === hash) { if (trust) Store.set('parent_trust', 1); close(); onOk(); } else toast('Not quite'); } }, 'Open'));
+    const p = h('input', { class: 'f', type: 'password', inputmode: 'numeric', autocomplete: 'off' });
+    b.append(p, h('button', { class: 'btn big', onclick: async () => { if (await sha(p.value) === hash) { close(); onOk(); } else toast('Not quite'); } }, 'Open'));
   });
 }
-function setPasscodeInline(b, then) { const p = h('input', { class: 'f', type: 'password', inputmode: 'numeric', placeholder: '4+ digits' }); b.append(p, h('button', { class: 'btn big', onclick: async () => { if (p.value.length < 4) { toast('At least 4 digits'); return; } Store.set('pass_hash', await sha(p.value)); then(); } }, 'Set and open')); }
 
 const ACTIVITY = ['inst', 'kudos', 'tutor', 'swap', 'screen', 'payout', 'pitch', 'goal'];
 function startFresh() {   // tombstones, so the clear reaches every phone and stale phones can't bring tests back
@@ -1134,7 +1134,7 @@ function exitPreview() { PREVIEW = false; DB = REAL_DB || Store.get('data', { re
 function ownerPicker() {
   sheet('Whose phone is this?', (b, close) => {
     b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Stitch remembers. You can change it later in Settings.' }));
-    PEOPLE.forEach(p => b.appendChild(h('button', { class: 'btn big' + (p.role === 'parent' ? ' ghost' : ''), onclick: () => { Local.set('me', p.id); close(); boot(); } }, p.name)));
+    PEOPLE.forEach(p => b.appendChild(h('button', { class: 'btn big' + (p.role === 'parent' ? ' ghost' : ''), onclick: () => { const pick = () => { Local.set('me', p.id); close(); boot(); }; if (p.role === 'parent' && passHash() && !PREVIEW) parentGate(pick); else pick(); } }, p.name)));
   });
 }
 function readJoin() {
@@ -1150,7 +1150,7 @@ async function boot() {
   readJoin();
   if (!PREVIEW) seedLibrary();
   const id = me();
-  if (!id) { render(); ownerPicker(); return; }
+  if (!id) { if (Sync.on()) await Sync.pull(); render(); ownerPicker(); return; }
   if (!VIEW || !(parentMode() ? PARENT_VIEWS : KID_VIEWS)[VIEW]) VIEW = parentMode() ? 'family' : 'today';
   render();
   if (!PREVIEW) {

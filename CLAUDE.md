@@ -29,6 +29,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `goal` | `goal_<kid>`: savings goal |
 | `settings` | singleton `v`: `meritPerDollar` 50, `meritPer30` 150, `screenCapMin` 180, `ontime` 5, `kudos` 10, `respect` 10, `lockFactor` 1.5 |
 | `profile` | `profile_<person>`: chosen theme |
+| `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
 
 **Balances are derived, never stored** (`bank(kid)`): earned (done and not waiting on sign-off) + kudos + tutor bonuses − swaps − bookings − payouts.
 
@@ -43,3 +44,4 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 - **Nightly check**: parents confirm the day in one tap or send items back with **Not quite** (back on her list with the note, amount comes off).
 - **Other apps tick tasks** on the kid's own phone only (same origin, read only): Ad Astra (Sedona) / Wayfinder (River) IndexedDB `<ns>db` → study and reading minutes; Howler Pack `pack_data` → any workout; Wonder Jar `wonderjar_data` → shown, never paid. `readIDB` checks `indexedDB.databases()` first and aborts any upgrade, so it can **never create** another app's database.
 - **Themes**: clean default; each person picks Scrapbook, Pencil or Crochet (Crochet still needs a readability pass).
+- **One parent passcode for every phone** (Chris, Dec 16, 2026: “don't I NOT want them to access parental views?”). It's a synced record set from a parent's Settings. A girl's phone can never create it (Parent view says to ask Mom or Dad), has no “stop asking” option, and answering a parent's name to “Whose phone is this?” needs it once it exists. A joined phone pulls before asking whose it is, so the passcode is already there. It deters; it isn't real security.
