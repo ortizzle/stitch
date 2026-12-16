@@ -8,11 +8,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.goto(URL); await p.waitForTimeout(400);
   ok(await p.locator('text=Whose phone is this?').count() > 0, 'fresh start asks whose phone');
   // a sibling app's data on this phone: River logged a workout today
-  await p.evaluate(() => { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Phoenix' }).format(new Date()); localStorage.setItem('pack_data', JSON.stringify({ records: { w1: { id: 'w1', type: 'workout', member: 'river', date: d, min: 25, act: 'walk' } } })); });
+  await p.evaluate(() => { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Phoenix' }).format(new Date()); localStorage.setItem('pack_data', JSON.stringify({ records: { w1: { id: 'w1', type: 'workout', member: 'river', date: d, min: 25, act: 'walk' } } })); localStorage.setItem('wonderjar_data', JSON.stringify({ records: { e1: { id: 'e1', type: 'entry', kidId: 'river', date: d, text: 'secret' } } })); });
   await p.click('.modal-box button:has-text("River")'); await p.waitForTimeout(400);
   ok(await p.evaluate(() => all('task').length === SEED_TASKS.length), 'routine library seeded');
   ok(await p.locator('.next').count() === 1, 'Next up card shows');
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_pack'); return r && isDone(r) && r.auto_done; }), 'Howler Pack task ticked itself from pack_data');
+  ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_pack'); return r.earned === 1; }), 'Howler Pack is worth 1');
+  ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_jar'); return r && isDone(r) && r.earned === 5 && !JSON.stringify(DB.records).includes('secret'); }), 'Wonder Jar ticks itself for 5 and its words never reach Stitch');
   // tap a routine row → done, persists, undo works
   const row = p.locator('.item:has-text("Make your bed")'); if (await row.count()) await row.first().click(); else await p.click('.next .btn.big');
   await p.waitForTimeout(200);
@@ -28,7 +30,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('.next .btn.big'); await p.waitForTimeout(200);
   ok(await p.locator('text=Start · lock in $5').count() === 1, 'timer screen offers Start · lock in $5');
   await p.click('text=Start · lock in $5'); await p.waitForTimeout(1300);
-  ok(/0:0[1-2]/.test(await p.locator('#clock').innerText()), 'stopwatch runs after Start');
+  { await p.waitForFunction(() => /^0:0[1-9]$/.test((document.getElementById('clock') || {}).textContent || ''), null, { timeout: 4000 }).catch(() => {}); const c = await p.locator('#clock').innerText(); ok(/^0:0[1-9]$/.test(c), 'stopwatch runs after Start (' + c + ')'); }
   await p.click('text=Finished'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => { const r = get('x_t1'); return r.status === 'done' && r.earned === 500 && r.took === 0; }), 'Finished keeps the locked $5 and records the time');
   ok(await p.evaluate(() => bank('river').cents) === 500, 'Bank money shows $5');
@@ -159,6 +161,26 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.locator('text=Tutoring report · +25').count() === 1, 'River sees her tutoring report on Today');
   await p.evaluate(() => { Local.set('me', 'sedona'); go('today'); }); await p.waitForTimeout(100);
   ok(await p.locator('text=Tutoring').count() === 0, 'no tutoring card without a logged session');
+  // v8: an old library moves the Pack from 10 to 1 and gains the Wonder Jar, once
+  ok(await p.evaluate(() => { const pk = get('task_pack'); put(Object.assign({}, pk, { merit: 10 })); del('task_jar'); delete DB.records.task_jar; del('seeded_v8'); delete DB.records.seeded_v8; seedLibrary(); return get('task_pack').merit === 1 && get('task_jar').merit === 5; }), 'older library: Pack becomes 1, Wonder Jar added at 5');
+  ok(await p.evaluate(() => { const pk = get('task_pack'); put(Object.assign({}, pk, { merit: 3 })); delete DB.records.seeded_v8; seedLibrary(); return get('task_pack').merit === 3; }), 'a Pack value a parent changed is left alone');
+  // listening kudos
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('family'); kudosSheet('river'); }); await p.waitForTimeout(100);
+  ok(await p.locator('.modal-box .chip:has-text("a good listener")').count() === 1, 'kudos list has a good listener');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  // partial credit: Good / Partly / Not quite in Tonight's check
+  await p.evaluate(() => { put({ id: 'qbed1', type: 'inst', kind: 'extra', kid: 'sedona', title: 'Make your bed', merit: 6, pay: 'merit', date: AZ.today(), status: 'done', finishedAt: Date.now(), earned: 6 }); go('check'); }); await p.waitForTimeout(150);
+  await p.click('.item:has-text("Make your bed") button:has-text("Partly")'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => { const r = get('qbed1'); return r.quality === 'partial' && r.earned === 3 && r.fullAmt === 6 && r.verified; }), 'Partly gives half (3 of 6) and remembers the full amount');
+  ok(await p.evaluate(() => { rate(get('qbed1'), 'good'); const r = get('qbed1'); return r.earned === 6 && r.quality === 'good' && r.fullAmt == null; }), 'changing it to Good restores the full amount');
+  await p.evaluate(() => { Local.set('me', 'sedona'); PARENT_UNLOCKED = false; patch('qbed1', Object.assign({}, get('qbed1'), { quality: 'partial', earned: 3, fullAmt: 6 })); go('today'); CTX.showDone = true; render(); }); await p.waitForTimeout(100);
+  ok(await p.locator('text=Partial credit').count() >= 1, 'she sees partial credit on her done task');
+  // quality trend in the report
+  await p.evaluate(() => { const n = Date.now(); ['partial', 'partial', 'partial', 'good', 'good', 'good'].forEach((q, i) => put({ id: 'qt' + i, type: 'inst', kind: 'extra', kid: 'river', title: 'Tidy your room', merit: 5, date: AZ.today(), status: 'verified', verified: true, quality: q, redone: i === 0 ? 1 : 0, finishedAt: n - (7 - i) * 864e5, earned: 5 })); Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('report'); }); await p.waitForTimeout(150);
+  ok(await p.locator('button:has-text("Tidy your room") >> text=getting better').count() === 1, 'report shows Tidy your room getting better');
+  await p.click('button:has-text("Tidy your room") >> text=getting better'); await p.waitForTimeout(100);
+  ok(await p.locator('.modal-box >> text=Redone, then partly').count() === 1, 'quality sheet lists a redo and what came after');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

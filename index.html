@@ -144,7 +144,7 @@ body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-we
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v7 · log tutoring any day';
+const APP_VERSION = 'v8 · partial credit, Wonder Jar points';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -295,8 +295,8 @@ const SLOTS = [
   { id: 'anytime', label: 'Anytime today', end: 23 * 60 + 59 },
 ];
 const slotOf = id => SLOTS.find(s => s.id === id) || SLOTS[3];
-const CATS = { hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', extra: 'Extras', kind: 'Caught being kind' };
-const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '' };
+const CATS = { hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
+const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50 };
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
   { id: 'clean', name: 'Clean' }, { id: 'scrapbook', name: 'Sticker scrapbook' }, { id: 'pencil', name: 'Colored pencil' }, { id: 'crochet', name: 'Crochet' },
@@ -316,7 +316,8 @@ const SEED_TASKS = [
   { id: 'reading', title: 'Reading time', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'anytime', merit: 15, cat: 'school', auto: 'reading', target: { sedona: 20, river: 20 }, how: 'Read your book, then log the minutes: tap to open the reading log.' },
   { id: 'wk_study', title: 'Weekend study', kids: ['sedona', 'river'], days: WEEKEND, slot: 'anytime', merit: 20, cat: 'school', auto: 'study', target: { sedona: 45, river: 20 } },
   { id: 'wk_read', title: 'Weekend reading', kids: ['sedona', 'river'], days: WEEKEND, slot: 'anytime', merit: 20, cat: 'school', auto: 'reading', target: { sedona: 45, river: 30 } },
-  { id: 'pack', title: 'Howler Pack updated', kids: ['sedona', 'river'], days: EVERY, slot: 'anytime', merit: 10, cat: 'body', auto: 'pack' },
+  { id: 'pack', title: 'Howler Pack updated', kids: ['sedona', 'river'], days: EVERY, slot: 'anytime', merit: 1, cat: 'body', auto: 'pack', how: 'Log any workout in the Howler Pack. It doesn’t have to be every day.' },
+  { id: 'jar', title: 'Wonder Jar happy thought', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'heart', auto: 'jar', how: 'Add tonight’s happy thought to your Wonder Jar. Only the date reaches Stitch, never what you wrote.' },
   { id: 'dogs_pm', title: 'Feed the dogs dinner', kids: ['sedona'], days: EVERY, slot: 'evening', merit: 5, by: '18:30', cat: 'pets' },
   { id: 'set_table', title: 'Set the table', kids: ['river'], days: EVERY, slot: 'evening', merit: 5, by: '18:00', cat: 'kitchen' },
   { id: 'clear_table', title: 'Clear the table', kids: ['river'], days: EVERY, slot: 'evening', merit: 5, cat: 'kitchen' },
@@ -335,10 +336,12 @@ const QUICK = [   // quick picks on the parent's Send sheet
   { title: 'Room reset', merit: 20, slot: 'evening', cat: 'room', est: 20, photo: true },
 ];
 function seedLibrary() {
+  // v8 (Chris, Dec 16, 2026): the Pack is a check-in worth 1, the Wonder Jar earns 5
+  if (get('seeded') && !get('seeded_v8')) { const pk = get('task_pack'); if (pk && pk.merit === 10) put(Object.assign({}, pk, { merit: 1, how: pk.how || SEED_TASKS.find(t => t.id === 'pack').how })); const jt = SEED_TASKS.find(t => t.id === 'jar'); if (!DB.records['task_jar']) put(Object.assign({ type: 'task' }, jt, { id: 'task_jar', active: true })); put({ id: 'seeded_v8', type: 'flag', at: Date.now() }); }
   if (get('seeded') && !get('seeded_how')) { SEED_TASKS.forEach(t => { const cur = get('task_' + t.id); if (cur && t.how && cur.how == null) put(Object.assign({}, cur, { how: t.how })); }); put({ id: 'seeded_how', type: 'flag', at: Date.now() }); }
   if (get('seeded')) return;
   SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) put(Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true })); });
-  put({ id: 'seeded', type: 'flag', at: Date.now() }); put({ id: 'seeded_how', type: 'flag', at: Date.now() });
+  put({ id: 'seeded', type: 'flag', at: Date.now() }); put({ id: 'seeded_how', type: 'flag', at: Date.now() }); put({ id: 'seeded_v8', type: 'flag', at: Date.now() });
 }
 function tasks() { return all('task').filter(t => t.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)); }
 
@@ -450,6 +453,7 @@ function deepLink(r, kid) {
   if (r.auto === 'study' && app) return { href: app.path + '#thread', label: 'Open ' + app.name };
   if (r.auto === 'reading' && app) return { href: app.path + '#reading', label: 'Log reading in ' + app.name };
   if (r.auto === 'pack') return { href: '../howler-pack/#log', label: 'Log it in the Howler Pack' };
+  if (r.auto === 'jar') return { href: '../wonder-jar/?kid=' + kid, label: 'Open your Wonder Jar' };
   if (r.cat === 'school' && app) return { href: app.path + '#thread', label: 'Open ' + app.name };
   return null;
 }
@@ -487,9 +491,10 @@ function autoProgress(r) {   // minutes so far (or 1/0 for the Pack)
   if (r.auto === 'study') return BRIDGE.study[r.date] || 0;
   if (r.auto === 'reading') return BRIDGE.reading[r.date] || 0;
   if (r.auto === 'pack') return BRIDGE.pack[r.date] ? 1 : 0;
+  if (r.auto === 'jar') return BRIDGE.jar[r.date] ? 1 : 0;
   return 0;
 }
-function autoMet(r) { return r.auto === 'pack' ? autoProgress(r) > 0 : autoProgress(r) >= (r.target || 20); }
+function autoMet(r) { return r.auto === 'pack' || r.auto === 'jar' ? autoProgress(r) > 0 : autoProgress(r) >= (r.target || 20); }
 // Her phone shares a small school summary (tests coming, reviews due) so parents see it in her view.
 function shareSchool(kid) {
   if (PREVIEW || Local.get('me', '') !== kid || !BRIDGE.school) return;
@@ -647,7 +652,7 @@ KID_VIEWS.today = function (app) {
   const weekly = rest.filter(r => r.kind === 'weekly'), daily = rest.filter(r => r.kind !== 'weekly');
   SLOTS.forEach(sl => {
     const items = daily.filter(r => (r.slot || 'anytime') === sl.id);
-    const jar = sl.id === 'evening' && BRIDGE.at && !BRIDGE.jar[today];
+    const jar = sl.id === 'evening' && BRIDGE.at && !BRIDGE.jar[today] && !daily.some(r => r.auto === 'jar');
     if (!items.length && !jar) return;
     col.appendChild(h('div', { class: 'eyebrow', text: sl.label }));
     const l = h('div', { class: 'list' }); items.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l);
@@ -697,9 +702,10 @@ function extraCard(r, kid) {
 function itemRow(r, kid) {
   const d = isDone(r), wait = r.status === 'done' && r.signoff && !r.signed;
   const sub = [];
-  if (r.auto) sub.push(r.auto === 'pack' ? 'Tap to log it · checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min · tap to open · checks itself');
+  if (r.auto) sub.push(r.auto === 'pack' || r.auto === 'jar' ? 'Tap to open · checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min · tap to open · checks itself');
   if (r.kind === 'weekly' && !d) sub.push(AZ.today() <= r.due ? 'Full Merit through ' + AZ.dayName(r.due) : 'Half Merit today, last chance');
   if (r.by && !d) sub.push('By ' + AZ.hm12(r.by) + ' for +' + settings().ontime + ' extra');
+  if (d && r.quality === 'partial') sub.push('Partial credit · do it fully next time for all of it');
   if (r.note) sub.push(r.note);
   if (r.carried) sub.push('From ' + AZ.pretty(r.date));
   if (r.status === 'started') sub.push('Started ' + AZ.clock(r.startedAt));
@@ -856,7 +862,7 @@ const FAMILY_APPS = {
   adastra: { name: 'Ad Astra', path: '../ad-astra/', what: 'Study and reading time tick your tasks', has: 'study' },
   wayfinder: { name: 'Wayfinder', path: '../wayfinder/', what: 'Study and reading time tick your tasks', has: 'study' },
   pack: { name: 'Howler Pack', path: '../howler-pack/', what: 'A logged workout ticks "Howler Pack updated"', has: 'pack' },
-  jar: { name: 'Wonder Jar', path: '../wonder-jar/', what: 'Tonight’s happy thought · just for you', has: 'jar' },
+  jar: { name: 'Wonder Jar', path: '../wonder-jar/', what: 'Tonight’s happy thought ticks “Wonder Jar happy thought” (only the date, never the words)', has: 'jar' },
 };
 function appsCard(id) {
   const keys = [person(id).study, 'pack', 'jar'].filter(Boolean);
@@ -1043,7 +1049,7 @@ function kudosSheet(kid) {
   let k = kid || 'sedona', trait = 'kind';
   sheet('Caught being…', (b, close) => {
     const body = h('div', { class: 'stack' }); b.appendChild(body); const note = h('input', { class: 'f', placeholder: 'You shared the art kit without being asked.' });
-    const draw = () => { clear(body); body.appendChild(h('div', { class: 'chips' }, KIDS.map(p => h('button', { class: 'chip' + (k === p.id ? ' on' : ''), onclick: () => { k = p.id; draw(); } }, p.name)))); body.appendChild(h('div', { class: 'chips' }, ['helpful', 'kind', 'considerate', 'focused', 'patient', 'respectful'].map(t => h('button', { class: 'chip' + (trait === t ? ' on' : ''), onclick: () => { trait = t; draw(); } }, t)))); body.appendChild(h('label', { class: 'f' }, 'What you noticed', note)); body.appendChild(h('button', { class: 'btn big', onclick: () => { put({ id: rid('kudos'), type: 'kudos', kid: k, by: me(), trait, note: note.value.trim(), amt: settings().kudos, date: AZ.today(), at: Date.now() }); close(); render(); toast(person(k).name + ' gets +' + settings().kudos); } }, 'Send · +' + settings().kudos)); };
+    const draw = () => { clear(body); body.appendChild(h('div', { class: 'chips' }, KIDS.map(p => h('button', { class: 'chip' + (k === p.id ? ' on' : ''), onclick: () => { k = p.id; draw(); } }, p.name)))); body.appendChild(h('div', { class: 'chips' }, ['helpful', 'kind', 'a good listener', 'considerate', 'focused', 'patient', 'respectful'].map(t => h('button', { class: 'chip' + (trait === t ? ' on' : ''), onclick: () => { trait = t; draw(); } }, t)))); body.appendChild(h('label', { class: 'f' }, 'What you noticed', note)); body.appendChild(h('button', { class: 'btn big', onclick: () => { put({ id: rid('kudos'), type: 'kudos', kid: k, by: me(), trait, note: note.value.trim(), amt: settings().kudos, date: AZ.today(), at: Date.now() }); close(); render(); toast(person(k).name + ' gets +' + settings().kudos); } }, 'Send · +' + settings().kudos)); };
     draw();
   });
 }
@@ -1068,19 +1074,33 @@ PARENT_VIEWS.check = function (app) {
     col.appendChild(h('div', { class: 'eyebrow', text: k.name + ' · ' + plural(mine.length, 'thing') + ' done' }));
     const l = h('div', { class: 'list' });
     sign.forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: 'Needs sign-off (tutor or you)' })), h('button', { class: 'btn good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { signed: true, signedBy: me() })); render(); } }, 'Signed off'))));
-    mine.sort((a, c) => (c.claimed ? 1 : 0) - (a.claimed ? 1 : 0) || (c.photoData ? 1 : 0) - (a.photoData ? 1 : 0) || (payKind(c) === 'usd') - (payKind(a) === 'usd')).forEach(r => l.appendChild(h('div', { class: 'item' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + (r.auto_done ? ' · checked by her app' : '') + (r.claimed ? ' · she says she did it' + (r.claimMin ? ', ' + r.claimMin + ' min' : '') + ' without the app' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }), h('button', { class: 'btn ghost', style: 'padding:0 10px', onclick: () => notQuite(r) }, 'Not quite'))));
+    mine.sort((a, c) => (c.claimed ? 1 : 0) - (a.claimed ? 1 : 0) || (c.photoData ? 1 : 0) - (a.photoData ? 1 : 0) || (payKind(c) === 'usd') - (payKind(a) === 'usd')).forEach(r => l.appendChild(h('div', { class: 'item', style: 'flex-wrap:wrap' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + (r.auto_done ? ' · checked by her app' : '') + (r.claimed ? ' · she says she did it' + (r.claimMin ? ', ' + r.claimMin + ' min' : '') + ' without the app' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }), rateRow3(r))));
     if (!mine.length && !sign.length) l.appendChild(h('div', { class: 'item muted', text: 'Nothing new.' }));
     col.appendChild(l);
     const owed = bank(k.id).cents;
     if (owed > 0) col.appendChild(h('div', { class: 'between card', style: 'background:var(--cash-bg)' }, h('span', null, 'You owe ' + k.name + ' ', h('b', { text: money(owed) })), h('button', { class: 'btn cashb', onclick: () => payoutSheet(k.id, owed) }, 'Mark paid')));
   });
-  if (items.length) col.appendChild(h('button', { class: 'btn big', onclick: () => { items.forEach(r => patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me() }))); render(); toast('All confirmed'); } }, 'Looks good · confirm all ' + items.length));
+  if (items.length) col.appendChild(h('button', { class: 'btn big', onclick: () => { items.forEach(r => patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: r.auto_done ? r.quality : r.quality || 'good' }))); render(); toast('All confirmed as good'); } }, 'All good · confirm ' + items.length));
 };
+// Quality (Chris, Dec 16, 2026): good = full points, partly = partial credit, not quite = back on her list
+function rate(r, q) {
+  const x = Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: q });
+  if (q === 'partial') { x.fullAmt = r.fullAmt != null ? r.fullAmt : r.earned || 0; x.earned = Math.round(x.fullAmt * settings().partialPct / 100); }
+  else if (r.fullAmt != null) { x.earned = r.fullAmt; x.fullAmt = null; }
+  patch(r.id, x); render(); toast(q === 'partial' ? 'Partial credit · ' + fmtPay(x, x.earned) : 'Good · full ' + fmtPay(x, x.earned));
+}
+function rateRow3(r) {
+  if (r.auto_done) return h('button', { class: 'btn ghost', style: 'padding:0 10px;color:var(--bad)', onclick: () => notQuite(r) }, 'Not quite');   // her app checked it: minutes, not quality
+  return h('div', { class: 'row', style: 'width:100%;gap:6px;margin-top:6px' },
+    h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px', onclick: () => rate(r, 'good') }, 'Good'),
+    h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px', onclick: () => rate(r, 'partial') }, 'Partly · ' + fmtPay(r, Math.round((r.earned || 0) * settings().partialPct / 100))),
+    h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px;color:var(--bad)', onclick: () => notQuite(r) }, 'Not quite'));
+}
 function notQuite(r) {
   sheet('Not quite: ' + r.title, (b, close) => {
     const why = h('input', { class: 'f', placeholder: 'The cup holders still need wiping' });
     b.append(h('p', { class: 'muted', style: 'margin:0', text: 'It goes back on her list with your note, and the ' + fmtPay(r, r.earned || 0) + ' comes off until it’s done.' }), h('label', { class: 'f' }, 'What’s missing', why));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified'].forEach(k => delete x[k]); x.status = 'open'; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); put(x); close(); render(); } }, 'Send it back'));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified', 'quality', 'fullAmt'].forEach(k => delete x[k]); x.status = 'open'; x.redone = (r.redone || 0) + 1; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); put(x); close(); render(); } }, 'Send it back'));
   });
 }
 function tutorPts(f) { const st = settings(); return (f.respect === 'great' ? st.tRespGreat : f.respect === 'ok' ? st.tRespOk : 0) + (f.effort === 'strong' ? st.tEffStrong : f.effort === 'ok' ? st.tEffOk : 0); }
@@ -1141,7 +1161,7 @@ function editTask(t) {
       body.appendChild(h('label', { class: 'f' }, 'What’s expected (she sees this)', how));
       body.appendChild(h('label', { class: 'f' }, 'Merit', h('input', { class: 'f', type: 'number', inputmode: 'numeric', value: f.merit, onchange: e => { f.merit = parseInt(e.target.value, 10) || 0; } })));
       body.appendChild(h('button', { class: 'toggle' + (f.signoff ? ' on' : ''), onclick: () => { f.signoff = !f.signoff; draw(); } }, 'Needs a sign-off (tutor or parent)', h('i')));
-      if (f.auto) body.appendChild(h('div', { class: 'small muted', text: 'Checks itself from ' + (f.auto === 'pack' ? 'the Howler Pack' : f.auto + ' minutes in Ad Astra / Wayfinder') + (f.target ? ': Sedona ' + f.target.sedona + ' min, River ' + f.target.river + ' min' : '') + '.' }));
+      if (f.auto) body.appendChild(h('div', { class: 'small muted', text: 'Checks itself from ' + (f.auto === 'pack' ? 'the Howler Pack' : f.auto === 'jar' ? 'the Wonder Jar' : f.auto + ' minutes in Ad Astra / Wayfinder') + (f.target ? ': Sedona ' + f.target.sedona + ' min, River ' + f.target.river + ' min' : '') + '.' }));
       body.appendChild(h('button', { class: 'toggle' + (f.active !== false ? ' on' : ''), onclick: () => { f.active = f.active === false; draw(); } }, 'Active', h('i')));
       body.appendChild(h('button', { class: 'btn big', onclick: () => { if (!f.title.trim() || !f.kids.length) { toast('A name and at least one girl'); return; } f.title = f.title.trim(); put(f); close(); render(); } }, 'Save'));
       if (t) body.appendChild(h('button', { class: 'btn ghost big', onclick: () => confirmSheet('Delete this routine?', 'Past days keep their history.', 'Delete', () => { del(f.id); close(); render(); }) }, 'Delete'));
@@ -1166,7 +1186,7 @@ function statusOf(r) {
   if (r.status === 'rejected') return 'Sent back';
   if (!isDone(r)) return r.kind === 'routine' && r.date < AZ.today() ? 'Missed' : 'Not done yet';
   const how = r.auto_done ? 'by her app' : r.byParent ? 'marked by ' + person(r.byParent).title : r.claimed ? 'she said, without the app' + (r.verified ? '' : ' · not confirmed') : r.verified ? 'checked ✓' : 'self-checked';
-  return 'Done ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + ' · ' + how;
+  return 'Done ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + ' · ' + how + (r.redone ? ' · redone' : '') + (r.quality === 'partial' ? ' · partly' : r.quality === 'good' ? ' · good' : '');
 }
 function catSheet(kid, rows, c) {
   const list = rows.filter(r => (r.cat || 'extra') === c).sort((a, b) => (a.finishedAt ? AZ.dateKey(a.finishedAt) : a.date).localeCompare(b.finishedAt ? AZ.dateKey(b.finishedAt) : b.date) || a.title.localeCompare(b.title));
@@ -1193,6 +1213,38 @@ function timingList(kid) {
     wrap.appendChild(h('button', { class: 'item', style: 'border:1px solid var(--line);border-radius:12px', onclick: () => timingSheet(kid, tt) }, h('span', { class: 't' }, h('b', { text: tt }), h('span', { text: plural(l.length, 'time') + ' · ' + mins(a) + ' on average · last ' + mins(l[l.length - 1].took) })),
       tr ? h('span', { class: 'small', style: 'font-weight:700;white-space:nowrap;color:' + (tr.good === true ? 'var(--good)' : tr.good === false ? 'var(--warn)' : 'var(--muted)'), text: tr.arrow + ' ' + tr.word }) : h('span', { class: 'small muted', text: '›' }))); });
   return wrap;
+}
+// Quality over time: each rated task's verdicts, oldest → newest (a redo counts as its first verdict)
+const Q = { good: { label: 'Good', color: 'var(--good)', s: 2 }, partial: { label: 'Partly', color: 'var(--warn)', s: 1 }, redo: { label: 'Redone', color: 'var(--bad)', s: 0 } };
+function verdict(r) { return r.redone ? 'redo' : r.quality; }
+function qualityOf(kid) { const by = {}; all('inst').filter(r => r.kid === kid && verdict(r) && r.finishedAt).sort((a, b) => a.finishedAt - b.finishedAt).forEach(r => (by[r.title] = by[r.title] || []).push(r)); return by; }
+function qualityTrend(list) {
+  const sc = list.map(r => Q[verdict(r)].s);
+  if (sc.length >= 3 && sc.every(s => s === 2)) return { word: 'always good', good: true };
+  if (sc.length >= 3 && sc.every(s => s < 2)) return { word: 'never fully', good: false };
+  if (sc.length < 6) return null;
+  const avg = a => a.reduce((s, x) => s + x, 0) / a.length, d = avg(sc.slice(-3)) - avg(sc.slice(-6, -3));
+  return d >= 0.5 ? { word: 'getting better', good: true } : d <= -0.5 ? { word: 'slipping', good: false } : { word: 'steady', good: null };
+}
+function qDots(list) { return h('span', { style: 'display:flex;gap:3px;flex-wrap:wrap', 'aria-hidden': 'true' }, list.slice(-12).map(r => h('span', { title: Q[verdict(r)].label, style: 'width:10px;height:10px;border-radius:50%;background:' + Q[verdict(r)].color }))); }
+function qualityList(kid) {
+  const by = qualityOf(kid), titles = Object.keys(by); if (!titles.length) return null;
+  const wrap = h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'eyebrow', style: 'padding:6px 0 0', text: 'How well · all time' }));
+  titles.forEach(tt => { const l = by[tt], n = k => l.filter(r => verdict(r) === k).length, tr = qualityTrend(l);
+    wrap.appendChild(h('button', { class: 'item', style: 'border:1px solid var(--line);border-radius:12px', onclick: () => qualitySheet(kid, tt) }, h('span', { class: 't' }, h('b', { text: tt }), h('span', { text: [n('good') + ' good', n('partial') ? n('partial') + ' partly' : '', n('redo') ? n('redo') + ' redone' : ''].filter(Boolean).join(' · ') }), qDots(l)),
+      tr ? h('span', { class: 'small', style: 'font-weight:700;white-space:nowrap;color:' + (tr.good === true ? 'var(--good)' : tr.good === false ? 'var(--warn)' : 'var(--muted)'), text: tr.word }) : h('span', { class: 'small muted', text: '›' }))); });
+  return wrap;
+}
+function qualitySheet(kid, title) {
+  const list = qualityOf(kid)[title] || [], tr = qualityTrend(list);
+  sheet(title, (b) => {
+    b.appendChild(h('div', { class: 'small muted', text: person(kid).name + ' · ' + plural(list.length, 'rating') + (tr ? ' · ' + tr.word : '') }));
+    b.appendChild(h('div', { class: 'card' }, qDots(list.slice(-30)), h('div', { class: 'small muted', style: 'margin-top:8px', text: 'Oldest to newest · green good, amber partly, red needed a redo' })));
+    b.appendChild(h('div', { class: 'eyebrow', text: 'Every rating, newest first' }));
+    const l = h('div', { class: 'list' });
+    list.slice().reverse().forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { style: 'width:12px;height:12px;border-radius:50%;flex:none;background:' + Q[verdict(r)].color }), h('span', { class: 't' }, h('b', { text: Q[verdict(r)].label + (r.redone && r.quality ? ', then ' + Q[r.quality].label.toLowerCase() : '') }), h('span', { text: AZ.pretty(AZ.dateKey(r.finishedAt)) + (r.why ? ' · “' + r.why + '”' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }))));
+    b.appendChild(l);
+  });
 }
 function timingSheet(kid, title) {
   const list = timesOf(kid)[title] || [], show = list.slice(-12), tr = trendOf(list);
@@ -1246,6 +1298,7 @@ function reportCard(kid, wk, end) {
   if (sw.length) lines.push(['Swapped', sw.map(x => x.merit + ' → ' + (x.to === 'usd' ? money(x.qty) : mins(x.qty))).join(', ')]);
   const t2 = h('table', { class: 'rep' }); lines.forEach(([a, b2]) => t2.appendChild(h('tr', null, h('td', { text: a }), h('td', { text: b2 })))); card.appendChild(t2);
   const tm = timingList(kid); if (tm) card.appendChild(tm);
+  const ql = qualityList(kid); if (ql) card.appendChild(ql);
   return card;
 }
 PARENT_VIEWS.settings = function (app) {
@@ -1257,7 +1310,7 @@ PARENT_VIEWS.settings = function (app) {
   // rates
   const st = settings();
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Rates' }),
-    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for 30 min of screen', 'meritPer30', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
+    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for 30 min of screen', 'meritPer30', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
     h('label', { class: 'f' }, 'Tutor’s name (kept in your private family data)', h('input', { class: 'f', value: st.tutorName || '', placeholder: 'First name', onchange: e => { const cur = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { tutorName: e.target.value.trim() }) })); toast('Saved'); } })),
     h('div', { class: 'small muted', text: 'Cash isn’t capped. Rates apply from now on.' })));
   // sync
