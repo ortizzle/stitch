@@ -197,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v21 · a real bank, with savings and interest';
+const APP_VERSION = 'v22 · see where saving leads';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1144,6 +1144,20 @@ function interestSooner(kid, g) {   // how many weeks sooner interest gets her t
   const weeks = withInt => { let bal = Math.max(0, bank(kid).saved), n = 0; while (bal < g.cents && n < 520) { bal += per + (withInt ? Math.round(bal * pct) : 0); n++; } return n; };
   const a = weeks(false), b = weeks(true); return { per, sooner: a - b, weeks: b };
 }
+function project(kid, perWeek, weeks) {   // her savings after N weeks of saving perWeek cents, with Sunday interest (and the cap, if one is set)
+  let bal = Math.max(0, bank(kid).saved), put_ = 0, int = 0;
+  for (let i = 0; i < weeks; i++) { bal += perWeek; put_ += perWeek; const c = interestFor(bal); bal += c; int += c; }
+  return { bal, put: put_, int };
+}
+function projectionCard(kid) {   // Chris, Dec 17, 2026 (option C): show where saving leads, so compounding clicks
+  const pace = interestSooner(kid, { cents: 0 }).per, whole = c => '$' + Math.round(c / 100).toLocaleString(), picks = [...new Set([200, 500, 1000, pace >= 100 ? pace : 0].filter(Boolean))].sort((a, c) => a - c);
+  const per = CTX.proj && picks.includes(CTX.proj) ? CTX.proj : (picks.includes(pace) ? pace : 500), y = project(kid, per, 52), half = project(kid, per, 26);
+  return h('div', { class: 'stack', style: 'gap:6px' },
+    h('div', { class: 'small muted', text: 'What if you save every week?' }),
+    h('div', { class: 'chips' }, picks.map(c => h('button', { class: 'chip' + (c === per ? ' on' : ''), onclick: () => { CTX.proj = c; render(); } }, money(c) + ' a week' + (c === pace && pace >= 100 ? ' (your pace)' : '')))),
+    h('div', { style: 'font-weight:600', text: 'In a year you’d have ' + whole(y.bal) + ', and ' + whole(y.int) + ' of it is interest the bank paid you.' }),
+    h('div', { class: 'small muted', text: 'In 6 months: ' + whole(half.bal) + ' (' + whole(half.int) + ' interest). The longer you leave it, the faster it grows.' }));
+}
 function savingsChart(kid) {   // savings at the end of each of the last 8 weeks: her deposits, with the interest on top
   const wk0 = AZ.weekKey(AZ.today()), weeks = [];
   for (let i = 7; i >= 0; i--) { const wk = AZ.addDays(wk0, -7 * i), t = i === 0 ? Date.now() : AZ.at(AZ.addDays(wk, 6), '23:59'); weeks.push(Object.assign({ wk }, savedAt(kid, t + 1))); }
@@ -1188,6 +1202,7 @@ function goalCard(kid) {
 h('div', { class: 'small', text: b.saved > 0 ? (ni.day === 'tonight' ? 'Tonight' : 'This Sunday') + ': +' + money(ni.cents) + ' interest. ' + (b.interest ? 'You’ve earned ' + money(b.interest) + ' so far.' : '') : 'Lock in your first dollar and it starts earning.' })));
     if (pct < 100) { const w = interestSooner(kid, g); if (w.sooner > 0) card.appendChild(h('div', { class: 'small', text: 'If you lock in ' + money(w.per) + ' a week, interest gets you to ' + g.title + ' ' + plural(w.sooner, 'week') + ' sooner.' })); }
     const ch = savingsChart(kid); if (ch) card.appendChild(ch);
+    card.appendChild(projectionCard(kid));
   }
   if (pct >= 100) card.appendChild(h('button', { class: 'btn big good', disabled: b.heldSaved > 0, onclick: () => askFromSavings(kid, g.cents, g.title) }, b.heldSaved ? 'Asked · waiting for Mom or Dad' : 'Use my savings for ' + g.title));
   else if (b.merit >= settings().meritPerDollar) card.appendChild(h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => { CTX.wd = { to: 'save', n: 1 }; render(); setTimeout(() => { const w = document.getElementById('withdraw'); if (w) w.scrollIntoView({ block: 'center' }); }, 0); } }, 'Add to savings'));

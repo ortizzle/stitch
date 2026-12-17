@@ -36,6 +36,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(/interest gets you to Earbuds \d+ weeks? sooner/.test(t), 'it says how much sooner interest gets her there');
   ok(await p.evaluate(() => { const svg = document.querySelector('#goal svg[role=img]'); return svg && svg.querySelectorAll('rect[fill="#E3A21A"]').length >= 1 && svg.querySelectorAll('rect[fill="#1F7A55"]').length >= 2 && /interest/.test(svg.getAttribute('aria-label')); }), 'the chart stacks interest on her deposits');
   ok(/You put in \$9\b/.test(t) && /Interest earned \$0\.38/.test(t), 'the legend names both parts with their amounts');
+  ok(await p.evaluate(() => { const r = project('sedona', 1000, 52); return r.put === 52000 && r.int > 30000 && r.bal === r.put + r.int + bank('sedona').saved; }), 'the projection adds up: deposits + interest + what she has');
+  await p.click('#goal .chip:has-text("$10 a week")'); await p.waitForTimeout(100);
+  ok(/In a year you’d have \$[\d,]+, and \$[\d,]+ of it is interest the bank paid you/.test(await p.locator('#goal').innerText()) && /In 6 months:/.test(await p.locator('#goal').innerText()), 'the goal card shows where saving $10 a week leads');
   await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
   await p.locator('#goal').screenshot({ path: process.env.SHOT || '/tmp/interest.png' });
   // screen time: 30-min steps, at most 2 h
