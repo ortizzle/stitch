@@ -191,6 +191,20 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('button:has-text("Tidy your room") >> text=getting better'); await p.waitForTimeout(100);
   ok(await p.locator('.modal-box >> text=Redone, then partly').count() === 1, 'quality sheet lists a redo and what came after');
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  // weekly app tasks: Saturday + Sunday minutes add up toward one weekend goal
+  ok(await p.evaluate(() => {
+    put({ id: 'task_wkr2', type: 'task', title: 'Weekend reading test', kids: ['river'], weekly: true, startDay: 6, dueDay: 0, merit: 20, cat: 'school', auto: 'reading', target: { river: 30 }, active: true });
+    const sat = (() => { let d = AZ.today(); while (AZ.weekday(d) !== 6) d = AZ.addDays(d, -1); return d; })(), sun = AZ.addDays(sat, 1);
+    const r = routineFor(get('task_wkr2'), 'river', sun); BRIDGE.reading = { [sat]: 18, [sun]: 15 };
+    const real = AZ.today; AZ.today = () => sun; const a = autoProgress(r), met = autoMet(r); BRIDGE.reading = { [sat]: 18 }; const b = autoMet(r); AZ.today = real; del('task_wkr2');
+    return a === 33 && met && !b;
+  }), 'weekly reading: 18 min Sat + 15 min Sun = 33, meets a 30-min weekend goal (18 alone does not)');
+  // the three new themes render without sideways scroll
+  for (const th of ['crayon', 'water', 'diner']) {
+    await p.evaluate(t => { Local.set('me', 'sedona'); PARENT_UNLOCKED = false; put({ id: 'profile_sedona', type: 'profile', theme: t, house: colorName('sedona') }); go('today'); }, th); await p.waitForTimeout(150);
+    ok(await p.evaluate(t => document.body.dataset.theme === t && document.documentElement.scrollWidth <= innerWidth + 1, th), 'theme ' + th + ' applies with no sideways scroll');
+  }
+  await p.evaluate(() => put({ id: 'profile_sedona', type: 'profile', theme: 'clean', house: colorName('sedona') }));
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

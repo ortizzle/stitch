@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=Gochi+Hand&family=Patrick+Hand&family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=Gochi+Hand&family=Patrick+Hand&family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&family=Baloo+2:wght@600;800&family=Lobster&family=Oswald:wght@500;600&display=swap">
 <style>
 :root{
   --bg:#F3F4F8; --card:#fff; --ink:#12161F; --muted:#555B6B; --line:#ECEEF3; --edge:#C4C8D6;
@@ -136,6 +136,41 @@ body[data-theme="crochet"] .item .t b{font-weight:600}
 body[data-theme="crochet"] .next .k{font-size:12.5px;letter-spacing:.04em}
 body[data-theme="crochet"] #app>.between .muted.small{display:inline-block;background:#FBF6EF;border-radius:999px;padding:2px 8px}
 body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-weight:600}
+/* Crayon, Water, Diner (Chris, Dec 17, 2026, from the canvas mockups) */
+body[data-theme="crayon"]{--bg:#FFFDF7;--hand:'Gochi Hand',cursive;--body:'Nunito',sans-serif;--edge:#B9B2C6;
+  background-image:linear-gradient(#E9E4D8 1px,transparent 1px);background-size:100% 30px}
+body[data-theme="crayon"] .card,body[data-theme="crayon"] .list,body[data-theme="crayon"] .tile{border:3px solid var(--mine,var(--ac));border-radius:20px 26px 18px 24px;box-shadow:none}
+body[data-theme="crayon"] .next{border:4px solid var(--mine,var(--ac));border-radius:22px 28px 20px 26px;box-shadow:none}
+body[data-theme="crayon"] .next .ti,body[data-theme="crayon"] h1,body[data-theme="crayon"] h2{font-family:var(--hand);font-weight:400}
+body[data-theme="crayon"] .next .ti,body[data-theme="crayon"] h1{font-size:32px}
+body[data-theme="crayon"] .eyebrow{font-family:var(--hand);font-weight:400;letter-spacing:0;text-transform:none;font-size:21px;color:#4A4460}
+body[data-theme="crayon"] .btn:not(.ghost):not(.link){background-image:repeating-linear-gradient(80deg,rgba(255,255,255,.16) 0 2px,transparent 2px 5px,rgba(0,0,0,.08) 5px 7px);border-radius:16px 22px 14px 20px}
+body[data-theme="crayon"] .dot{border-width:3.5px}
+body[data-theme="crayon"].kidmode{--ac:color-mix(in srgb,var(--mine) 85%,#000);--kid:color-mix(in srgb,var(--mine) 85%,#000);--kid-ink:color-mix(in srgb,var(--mine) 70%,#000);--kid-soft:color-mix(in srgb,var(--mine) 12%,#fff);--ac-soft:color-mix(in srgb,var(--mine) 12%,#fff);--ac-ink:color-mix(in srgb,var(--mine) 70%,#000)}
+body[data-theme="crayon"] .pill{background:repeating-linear-gradient(-70deg,#F7C948 0 3px,#FFD966 3px 6px);color:#3A2600}
+body[data-theme="water"]{--bg:#2E86C1;--head:'Baloo 2',sans-serif;--body:'Nunito',sans-serif;--card:rgba(255,255,255,.92);--r:22px;
+  background:linear-gradient(180deg,#BDEBF7 0%,#6CC3E6 30%,#2E86C1 65%,#174F86 100%) fixed}
+body[data-theme="water"].kidmode,body[data-theme="water"]{--ac:#0C5E9C;--ac-soft:#DDF0FA;--ac-ink:#0A4673;--kid:#0C5E9C;--kid-soft:#DDF0FA;--kid-ink:#0A4673}
+body[data-theme="water"] .card,body[data-theme="water"] .list,body[data-theme="water"] .tile,body[data-theme="water"] .next{box-shadow:0 6px 20px rgba(10,60,110,.18)}
+body[data-theme="water"] .next{border-radius:26px}
+body[data-theme="water"] .btn:not(.ghost):not(.link){border-radius:999px;background-image:linear-gradient(180deg,#1E90D6,#0C5E9C);box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
+body[data-theme="water"] .next .ti,body[data-theme="water"] h1{font-weight:800}
+body[data-theme="water"] .eyebrow,body[data-theme="water"] #app>.muted,body[data-theme="water"] #app>.small{display:inline-block;align-self:flex-start;background:rgba(255,255,255,.9);color:#0A3A5E;border-radius:999px;padding:4px 10px;margin-top:4px}
+body[data-theme="water"] .dot{border-radius:50% 0 50% 50%;transform:rotate(-45deg)}
+body[data-theme="water"] .dot>*{transform:rotate(45deg)}
+body[data-theme="diner"]{--bg:#fff;--head:'Lobster',cursive;--body:'Nunito',sans-serif;--card:#fff;--edge:#8C7A66;--r:10px;
+  background-image:linear-gradient(45deg,#C62828 25%,transparent 25%,transparent 75%,#C62828 75%),linear-gradient(45deg,#C62828 25%,transparent 25%,transparent 75%,#C62828 75%);background-size:20px 20px;background-position:0 0,10px 10px}
+body[data-theme="diner"],body[data-theme="diner"].kidmode{--ac:#B71C1C;--ac-soft:#FDE7E7;--ac-ink:#8A1212;--kid:#B71C1C;--kid-soft:#FDE7E7;--kid-ink:#8A1212}
+body[data-theme="diner"] #app{background:#FFF8EA;box-shadow:0 0 0 3px #1E2A3A inset;border-radius:14px;margin:10px auto 0}
+body[data-theme="diner"] h1,body[data-theme="diner"] h2,body[data-theme="diner"] .next .ti{font-family:var(--head);font-weight:400;color:#B71C1C}
+body[data-theme="diner"] .next .ti{color:#2A2118}
+body[data-theme="diner"] .next{border:2px solid #B71C1C;box-shadow:none}
+body[data-theme="diner"] .eyebrow,body[data-theme="diner"] .next .k{font-family:'Oswald',sans-serif;font-weight:500;letter-spacing:.14em;color:#8A1212}
+body[data-theme="diner"] .amt{font-family:'Oswald',sans-serif;font-weight:600;font-size:16px}
+body[data-theme="diner"] .item{border-bottom:2px dotted #CDBEA9} body[data-theme="diner"] .item:last-child{border-bottom:0}
+body[data-theme="diner"] .btn:not(.ghost):not(.link){font-family:'Oswald',sans-serif;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+body[data-theme="diner"] .pill{background:#1E2A3A;color:#FFE9A8;font-family:'Oswald',sans-serif;letter-spacing:.06em}
+body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="diner"] .tile{box-shadow:0 0 0 1.5px #D9CBB6}
 </style>
 </head>
 <body>
@@ -144,7 +179,7 @@ body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-we
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v9 · family Colors, more kudos, partial notes';
+const APP_VERSION = 'v10 · weekend minutes add up, three new themes';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -310,6 +345,7 @@ const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontim
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
   { id: 'clean', name: 'Clean' }, { id: 'scrapbook', name: 'Sticker scrapbook' }, { id: 'pencil', name: 'Colored pencil' }, { id: 'crochet', name: 'Crochet' },
+  { id: 'crayon', name: 'Crayon' }, { id: 'water', name: 'Water' }, { id: 'diner', name: 'Diner menu' },
 ];
 function themeOf(pid) { const p = get('profile_' + pid); return (p && p.theme) || 'clean'; }
 
@@ -365,7 +401,7 @@ function routineFor(t, kid, date) {
   if (t.weekly) {
     const start = cycleStart(t, date), id = 'w_' + t.id.replace(/^task_/, '') + '_' + kid + '_' + start, due = dueDate(t, start), rec = DB.records[id];
     if (date > AZ.addDays(due, 1) && !(rec && !rec.deleted && isDone(rec))) return null;   // after the half-Merit day it leaves the list (the report counts it as missed)
-    return Object.assign({ id, type: 'inst', kind: 'weekly', taskId: t.id, kid, date: start, due: dueDate(t, start), title: t.title, merit: t.merit, cat: t.cat, slot: 'anytime', note: t.note, how: t.how, status: 'open' }, DB.records[id] && !DB.records[id].deleted ? DB.records[id] : {});
+    return Object.assign({ id, type: 'inst', kind: 'weekly', taskId: t.id, kid, date: start, due: dueDate(t, start), title: t.title, merit: t.merit, cat: t.cat, slot: 'anytime', note: t.note, how: t.how, auto: t.auto, target: t.target && t.target[kid], status: 'open' }, DB.records[id] && !DB.records[id].deleted ? DB.records[id] : {});
   }
   if (!t.days.includes(AZ.weekday(date))) return null;
   const id = 'd_' + t.id.replace(/^task_/, '') + '_' + kid + '_' + date;
@@ -497,7 +533,16 @@ async function readBridges(kid) {
   if (jar && jar.records) for (const id in jar.records) { const r = jar.records[id]; if (r && !r.deleted && r.type === 'entry' && r.kidId === kid && r.date) jr[r.date] = true; }
   Object.assign(BRIDGE, { at: Date.now(), study: st, reading: rd, pack: pk, jar: jr });
 }
-function autoProgress(r) {   // minutes so far (or 1/0 for the Pack)
+function autoProgress(r) {   // minutes so far (or 1/0 for the Pack and the Jar)
+  if (r.kind === 'weekly') {   // a weekly task adds up every day of its cycle so far: Sat + Sun reading counts toward one weekend goal
+    let sum = 0; const end = AZ.today() < r.due ? AZ.today() : r.due;
+    for (let d = r.date; d <= end; d = AZ.addDays(d, 1)) sum += autoProgressOn(r, d);
+    return sum;
+  }
+  return autoProgressOn(r, r.date);
+}
+function autoProgressOn(r, date) {
+  r = Object.assign({}, r, { date });
   if (r.auto === 'study') return BRIDGE.study[r.date] || 0;
   if (r.auto === 'reading') return BRIDGE.reading[r.date] || 0;
   if (r.auto === 'pack') return BRIDGE.pack[r.date] ? 1 : 0;
@@ -578,6 +623,7 @@ function render() {
   const pm = parentMode();
   document.body.classList.toggle('kidmode', !pm);
   document.body.dataset.theme = themeOf(me() || 'chris');
+  document.body.style.setProperty('--mine', kidColor(me() || 'chris'));   // her family Color, for themes that draw with it (Crayon)
   if (PREVIEW) app.appendChild(h('div', { class: 'sandbox' }, 'Sample data · nothing here is saved. ', h('button', { class: 'btn link', onclick: exitPreview }, 'Leave sample mode')));
   const v = (pm ? PARENT_VIEWS : KID_VIEWS)[VIEW] || (pm ? PARENT_VIEWS.family : KID_VIEWS.today);
   v(app);
