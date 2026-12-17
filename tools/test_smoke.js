@@ -230,6 +230,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('.card:has-text("River asks to skip") button:has-text("Yes, skip it")'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_tidy'); return r.status === 'excused' && /Sore wrist/.test(r.why); }), 'yes makes it excused with her reason');
   ok(await p.evaluate(() => { const o = put({ id: 'x_owed1', type: 'inst', kind: 'extra', owed: true, kid: 'river', title: 'Slime cleanup', merit: 10, date: AZ.today(), status: 'open' }); return !canPass(get('x_owed1')) && !canAskSkip(get('x_owed1')); }), 'an Owed task can\'t be passed');
+  // Sunday weekly summary
+  ok(await p.evaluate(() => { const real = AZ.today; let d = real.call(AZ); while (AZ.weekday(d) !== 0) d = AZ.addDays(d, 1); AZ.today = () => d; const sun = summaryWeek() === AZ.weekKey(d); AZ.today = () => AZ.addDays(d, 1); const mon = summaryWeek() === AZ.weekKey(d); AZ.today = () => AZ.addDays(d, 2); const tue = summaryWeek() === null; AZ.today = real; return sun && mon && tue; }), 'summary covers this week on Sunday, last week on Monday, nothing Tuesday');
+  ok(await p.evaluate(() => { const s = weekStats('river', AZ.weekKey(AZ.today())); return s.merit > 0 && s.rows.length > 0 && typeof s.pct === 'number'; }), 'weekStats adds up River\'s week');
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('report'); }); await p.waitForTimeout(150);
+  await p.click('.card:has-text("River") button:has-text("Weekly summary")'); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box >> text=River’s week').count() === 1 && await p.locator('.modal-box >> text=Merit earned').count() === 1 && await p.locator('.modal-box >> text=Wins').count() === 1, 'parent summary sheet opens with Merit and Wins');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  ok(await p.evaluate(() => { const real = AZ.today; let d = real.call(AZ); while (AZ.weekday(d) !== 0) d = AZ.addDays(d, 1); AZ.today = () => d; Local.set('me', 'river'); PARENT_UNLOCKED = false; go('today'); const has = !!document.querySelector('button.btn') && [...document.querySelectorAll('.card b')].some(b => /Your week/.test(b.textContent)); AZ.today = real; go('today'); return has; }), 'on Sunday her Today starts with Your week');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

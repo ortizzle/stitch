@@ -179,7 +179,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v12 · pass on Extras, ask to skip';
+const APP_VERSION = 'v13 · Sunday weekly summary';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -717,6 +717,7 @@ KID_VIEWS.today = function (app) {
     h('div', null, h('div', { class: 'muted small', text: AZ.dayName(today) + ' · ' + AZ.clock(PREVIEW ? AZ.at(today, String(Math.floor(PREVIEW_MIN / 60)).padStart(2, '0') + ':' + String(PREVIEW_MIN % 60).padStart(2, '0')) : Date.now()) }), h('h1', { text: person(kid).name })),
     h('button', { class: 'pill', style: 'border:0;min-height:44px', onclick: () => go('bank') }, coin(), b.merit + ' Merit', b.cents ? ' · ' + money(b.cents) : '')));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
+  { const sc = summaryCard(kid, false); if (sc) col.appendChild(sc); }
   // Caught being kind today
   all('kudos').filter(k => k.kid === kid && k.date === today).slice(-1).forEach(k => col.appendChild(h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)), h('div', null, h('div', { style: 'font-weight:700', text: person(k.by).title + ' caught you being ' + k.trait + ' · +' + k.amt }), k.note ? h('div', { class: 'small', text: '“' + k.note + '”' }) : null))));
   // Next up
@@ -1014,6 +1015,7 @@ PARENT_VIEWS.family = function (app) {
   col.appendChild(h('div', { class: 'row' },
     h('button', { class: 'btn', style: 'flex:1', onclick: () => sendSheet() }, '+ Send a task'),
     h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => kudosSheet() }, 'Caught being kind')));
+  KIDS.forEach(k => { const sc = summaryCard(k.id, true); if (sc) col.appendChild(sc); });
   const n = needs();
   if (n.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Needs you · ' + n.length })); n.forEach(x => col.appendChild(needCard(x))); }
   const ck = checkItems(today).length;
@@ -1392,6 +1394,64 @@ function timingSheet(kid, title) {
     b.append(h('div', { class: 'eyebrow', style: 'padding:0', text: 'Every time, newest first' }), l);
   });
 }
+// ───────────────────────── Sunday weekly summary (Chris, Dec 17, 2026): one screen per girl, wins first, then one thing to try
+function weekStats(kid, wk) {
+  const end = AZ.addDays(wk, 6), rows = weekRows(kid, wk, end).filter(r => !excused(r)), done = rows.filter(isDone);
+  const inWk = r => r.finishedAt && AZ.dateKey(r.finishedAt) >= wk && AZ.dateKey(r.finishedAt) <= end;
+  const em = all('inst').filter(r => r.kid === kid && counts(r) && inWk(r));
+  const kud = all('kudos').filter(x => x.kid === kid && x.date >= wk && x.date <= end), tut = all('tutor').filter(x => x.kid === kid && x.date >= wk && x.date <= end && !x.none);
+  const merit = em.filter(r => payKind(r) === 'merit').reduce((s, r) => s + (r.earned || 0), 0) + kud.reduce((s, x) => s + x.amt, 0) + tut.reduce((s, x) => s + (x.bonus || 0), 0);
+  const cents = em.filter(r => payKind(r) === 'usd').reduce((s, r) => s + (r.earned || 0), 0);
+  const cats = {}; rows.forEach(r => { const c = r.cat || 'extra'; cats[c] = cats[c] || { n: 0, d: 0 }; cats[c].n++; if (isDone(r)) cats[c].d++; });
+  const ranked = Object.keys(cats).filter(c => cats[c].n >= 3).map(c => ({ c, n: cats[c].n, d: cats[c].d, p: cats[c].d / cats[c].n })).sort((a, b) => b.p - a.p || b.n - a.n);
+  const ontimeN = done.filter(r => r.by && r.kind === 'routine'), ontime = ontimeN.filter(r => r.finishedAt <= AZ.at(r.date, r.by)).length;
+  const rated = done.filter(r => verdict(r)), good = rated.filter(r => verdict(r) === 'good').length;
+  const partly = rated.filter(r => r.quality === 'partial'), redone = rated.filter(r => r.redone).length;
+  const faster = []; const tby = timesOf(kid); Object.keys(tby).forEach(tt => { const l = tby[tt], wkL = l.filter(inWk), before = l.filter(r => AZ.dateKey(r.finishedAt) < wk); if (!wkL.length || !before.length) return; const a = wkL.reduce((s, r) => s + r.took, 0) / wkL.length, b = before.slice(-3).reduce((s, r) => s + r.took, 0) / Math.min(3, before.length); if (a <= b * 0.9) faster.push({ title: tt, now: a, was: b }); });
+  const traits = {}; kud.forEach(k => (k.traits || [k.trait]).forEach(x => { traits[x] = (traits[x] || 0) + 1; }));
+  const missedWeekly = rows.filter(r => r.kind === 'weekly' && r.date >= wk && !isDone(r) && AZ.addDays(r.due, 1) < AZ.today());
+  const skips = all('inst').filter(r => r.kid === kid && r.skipWhy && r.date >= wk && r.date <= end), passes = all('inst').filter(r => r.passedBy === kid && r.passedAt && AZ.dateKey(r.passedAt) >= wk && AZ.dateKey(r.passedAt) <= end);
+  return { wk, end, rows, done, pct: rows.length ? Math.round(done.length / rows.length * 100) : null, merit, cents, best: ranked[0], worst: ranked.length > 1 ? ranked[ranked.length - 1] : null, ontime, ontimeN: ontimeN.length, good, rated: rated.length, partly, redone, faster, kud, traits, tut, missedWeekly, skips, passes };
+}
+function weekSpan(wk) { const a = AZ.pretty(wk).replace(/^\w+, /, ''), b = AZ.pretty(AZ.addDays(wk, 6)).replace(/^\w+, /, ''); return a.split(' ')[0] === b.split(' ')[0] ? a + '–' + b.split(' ')[1] : a + ' – ' + b; }
+function summaryWeek() { const today = AZ.today(), wd = AZ.weekday(today); return wd === 0 ? AZ.weekKey(today) : wd === 1 ? AZ.addDays(AZ.weekKey(today), -7) : null; }   // Sunday: this week; Monday: the week that just ended
+function delta(now, was, unit) { if (was == null || now == null || now === was) return ''; return (now > was ? ' · ↑ ' : ' · ↓ ') + Math.abs(now - was) + (unit || '') + ' from last week'; }
+function summarySheet(kid, wk, forParent) {
+  const s = weekStats(kid, wk), prev = weekStats(kid, AZ.addDays(wk, -7)), nm = person(kid).name, you = !forParent;
+  sheet((you ? 'Your week' : nm + '’s week') + ' · ' + weekSpan(wk), (b) => {
+    b.appendChild(h('div', { 'aria-hidden': 'true', style: 'height:6px;border-radius:3px;background:' + kidColor(kid) }));
+    b.appendChild(h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Merit earned' }), h('div', { class: 'v', text: s.merit }), h('div', { class: 'small muted', text: delta(s.merit, prev.merit).replace(/^ · /, '') || ' ' })),
+      h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Done' }), h('div', { class: 'v', text: s.pct == null ? '–' : s.pct + '%' }), h('div', { class: 'small muted', text: s.done.length + ' of ' + s.rows.length + delta(s.pct, prev.pct, ' pts').replace(' from last week', '') })),
+      s.cents ? h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Cash earned' }), h('div', { class: 'v', style: 'color:var(--cash)', text: money(s.cents) })) : null));
+    const wins = [];
+    if (s.best && s.best.p >= 0.6) wins.push((CATS[s.best.c] || s.best.c) + ': ' + s.best.d + ' of ' + s.best.n + ' done');
+    if (s.ontimeN) wins.push('On time: ' + s.ontime + ' of ' + s.ontimeN);
+    if (s.rated) wins.push(s.good + ' of ' + s.rated + ' rated tasks done well');
+    s.faster.forEach(f => wins.push(f.title + ': ' + mins(Math.round(f.now)) + ', faster than ' + mins(Math.round(f.was))));
+    if (s.kud.length) wins.push('Caught being ' + andList(Object.keys(s.traits)) + (s.kud.length > 1 ? ' (' + s.kud.length + ' times)' : ''));
+    if (s.tut.length) wins.push('Tutoring: ' + plural(s.tut.length, 'session') + ', +' + s.tut.reduce((a, x) => a + (x.bonus || 0), 0) + ' for respect and effort');
+    b.appendChild(h('div', { class: 'eyebrow', text: you ? 'What went well' : 'Wins' }));
+    const wl = h('div', { class: 'list' }); (wins.length ? wins : [you ? 'A new week is a fresh start. You’ve got this.' : 'A quiet week.']).forEach(w => wl.appendChild(h('div', { class: 'item' }, h('span', { style: 'color:var(--good);font-weight:800', text: '✓' }), h('span', { class: 't', text: w })))); b.appendChild(wl);
+    const tries = [];
+    if (s.worst && s.worst.p < 0.8) tries.push((CATS[s.worst.c] || s.worst.c) + ': ' + s.worst.d + ' of ' + s.worst.n + ' done');
+    const pt = {}; s.partly.forEach(r => { pt[r.title] = (pt[r.title] || 0) + 1; }); const topP = Object.keys(pt).sort((a, c) => pt[c] - pt[a])[0];
+    if (topP) { const why = s.partly.filter(r => r.title === topP && r.partialWhy).pop(); tries.push(topP + ': partial credit ' + plural(pt[topP], 'time') + (why ? ' (“' + why.partialWhy + '”)' : '')); }
+    s.missedWeekly.forEach(r => tries.push(r.title + ' wasn’t finished'));
+    if (tries.length) { b.appendChild(h('div', { class: 'eyebrow', text: you ? 'Next week, try' : 'Room to grow' })); const tl = h('div', { class: 'list' }); tries.slice(0, you ? 2 : 4).forEach(w => tl.appendChild(h('div', { class: 'item' }, h('span', { style: 'color:var(--warn);font-weight:800', text: '→' }), h('span', { class: 't', text: w })))); b.appendChild(tl); }
+    if (forParent && (s.skips.length || s.passes.length || s.redone)) b.appendChild(h('div', { class: 'small muted', text: [s.skips.length ? plural(s.skips.length, 'skip request') : '', s.passes.length ? plural(s.passes.length, 'Extra') + ' passed on' : '', s.redone ? plural(s.redone, 'redo', 'redos') : ''].filter(Boolean).join(' · ') }));
+    if (forParent) b.appendChild(h('button', { class: 'btn ghost', onclick: () => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove()); let back = 0; for (let w = AZ.weekKey(AZ.today()); w > wk && back < 60; w = AZ.addDays(w, -7)) back++; go('report', { back }); } }, 'Full report ›'));
+  });
+}
+function summaryCard(kid, forParent) {
+  const wk = summaryWeek(); if (!wk) return null;
+  const key = 'sum_seen_' + kid + '_' + wk + (forParent ? '_p' : ''); if (Local.get(key, '')) return null;
+  const s = weekStats(kid, wk);
+  const card = h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(kid) },
+    h('div', { class: 'between' }, h('b', null, forParent ? swatch(kid) : null, forParent ? person(kid).name + '’s week' : (AZ.weekday(AZ.today()) === 0 ? 'Your week so far' : 'Your week')), h('button', { class: 'btn ghost', style: 'width:44px;padding:0', 'aria-label': 'Hide', onclick: () => { Local.set(key, '1'); render(); } }, '✕')),
+    h('div', { class: 'small muted', text: s.merit + ' Merit' + (s.cents ? ' + ' + money(s.cents) : '') + ' · ' + (s.pct == null ? 'nothing yet' : s.pct + '% done') + (s.kud.length ? ' · caught being ' + andList(Object.keys(s.traits)) : '') }),
+    h('button', { class: 'btn', onclick: () => summarySheet(kid, wk, forParent) }, forParent ? 'See ' + person(kid).name + '’s week' : 'See your week'));
+  return card;
+}
 function reportCard(kid, wk, end) {
   const rows = weekRows(kid, wk, end).filter(r => !excused(r)), done = rows.filter(isDone), card = h('div', { class: 'card stack', style: 'border-left:6px solid ' + kidColor(kid) });
   card.appendChild(h('div', { class: 'between' }, h('h2', null, swatch(kid, 14), person(kid).name), h('b', { text: rows.length ? Math.round(done.length / rows.length * 100) + '% done' : '–' })));
@@ -1421,6 +1481,7 @@ function reportCard(kid, wk, end) {
   lines.push(['Earned', merit + ' Merit' + (cents ? ' + ' + money(cents) : '')]);
   if (sw.length) lines.push(['Swapped', sw.map(x => x.merit + ' → ' + (x.to === 'usd' ? money(x.qty) : mins(x.qty))).join(', ')]);
   const t2 = h('table', { class: 'rep' }); lines.forEach(([a, b2]) => t2.appendChild(h('tr', null, h('td', { text: a }), h('td', { text: b2 })))); card.appendChild(t2);
+  card.appendChild(h('button', { class: 'btn ghost', onclick: () => summarySheet(kid, wk, true) }, 'Weekly summary ›'));
   const tm = timingList(kid); if (tm) card.appendChild(tm);
   const ql = qualityList(kid); if (ql) card.appendChild(ql);
   return card;
