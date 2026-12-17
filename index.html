@@ -818,7 +818,9 @@ KID_VIEWS.today = function (app) {
   if (ox.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open extras · first to take it' })); ox.forEach(r => col.appendChild(extraCard(r, kid))); }
   // The rest, grouped by when
   const rest = list.filter(r => r !== nx && !isDone(r) && r.status !== 'rejected' && !excused(r) && !expired(r));
-  const weekly = rest.filter(r => r.kind === 'weekly'), daily = rest.filter(r => r.kind !== 'weekly');
+  const first = rest.filter(r => urgency(r)).sort((a, c) => (urgency(a) === 'late' ? 0 : 1) - (urgency(c) === 'late' ? 0 : 1) || deadlineAt(a) - deadlineAt(c));   // timely ones on top, tagged (Chris, Dec 17, 2026)
+  if (first.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Do these first' })); const l = h('div', { class: 'list' }); first.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l); }
+  const later = rest.filter(r => !urgency(r)), weekly = later.filter(r => r.kind === 'weekly'), daily = later.filter(r => r.kind !== 'weekly');
   SLOTS.forEach(sl => {
     const items = daily.filter(r => (r.slot || 'anytime') === sl.id);
     const jar = sl.id === 'evening' && BRIDGE.at && !BRIDGE.jar[today] && !daily.some(r => r.auto === 'jar');
@@ -844,7 +846,7 @@ function payBadge(r) {
 function nextCard(r, kid) {
   const timed = !!(r.steps && r.steps.length) || !!r.est;
   const card = h('div', { class: 'next' },
-    h('div', { class: 'between' }, h('span', { class: 'k', text: 'Next up · ' + (r.carried ? 'from earlier' : r.by ? 'by ' + AZ.hm12(r.by) : slotOf(r.slot).label.toLowerCase()) }), payBadge(r)),
+    h('div', { class: 'between' }, h('span', { class: 'k', text: 'Next up · ' + (urgency(r) === 'late' ? (r.by ? 'late · was due ' + AZ.hm12(r.by) : 'late') : r.carried ? 'from earlier' : r.by ? 'by ' + AZ.hm12(r.by) : slotOf(r.slot).label.toLowerCase()) + (urgency(r) === 'soon' ? ' · due soon' : '') }), payBadge(r)),
     h('div', { class: 'ti', text: r.title }));
   if (r.how) card.appendChild(h('div', { class: 'small muted', style: 'line-height:1.4', text: r.how }));
   if (r.note) card.appendChild(h('div', { class: 'note' }, h('b', { text: (r.from ? person(r.from).title + "'s" : 'A') + ' note for today' }), r.note));
@@ -887,7 +889,8 @@ function itemRow(r, kid) {
   if (r.skipNo && !d) sub.push('Mom or Dad said it’s still on today');
   const dot = h('span', { class: 'dot' + (d ? (wait || (r.claimed && !r.verified) ? ' wait' : ' done') : '') }, d && !wait ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null);
   const amt = d ? (r.earned != null ? fmtPay(r, r.earned) : '') : r.auto ? '+' + r.merit : fmtPay(r, payNow(r));
-  const row = h('button', { class: 'item', onclick: () => tapItem(r, kid) }, dot, h('span', { class: 't' }, h('b', { text: r.title }), sub.length ? h('span', { text: sub.join(' · ') }) : null), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : '') + (d ? '' : ''), text: amt }));
+  const u = d ? null : urgency(r);
+  const row = h('button', { class: 'item' + (u ? ' ' + u : ''), onclick: () => tapItem(r, kid) }, dot, h('span', { class: 't' }, h('b', null, u ? h('span', { class: 'flag ' + u, text: u === 'late' ? 'LATE' : 'DUE SOON' }) : null, r.title), sub.length ? h('span', { text: sub.join(' · ') }) : null), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : '') + (d ? '' : ''), text: amt }));
   if (r.auto && !d) row.disabled = false;
   return row;
 }
@@ -1275,7 +1278,8 @@ PARENT_VIEWS.check = function (app) {
   const items = checkItems(today);
   KIDS.forEach(k => {
     const list = listFor(k.id, today), doneT = list.filter(r => isDone(r) && r.finishedAt && AZ.dateKey(r.finishedAt) === today).sort((a, c) => c.finishedAt - a.finishedAt);
-    const todo = list.filter(r => !isDone(r) && !excused(r) && !gone(r)).sort((a, c) => slotIdx(a) - slotIdx(c) || dueMin(a) - dueMin(c));
+    const URANK = { late: 0, soon: 1 }, ur = r => URANK[urgency(r)] ?? 2;
+    const todo = list.filter(r => !isDone(r) && !excused(r) && !gone(r)).sort((a, c) => ur(a) - ur(c) || slotIdx(a) - slotIdx(c) || dueMin(a) - dueMin(c));   // late, then due soon, then the rest (Chris, Dec 17, 2026)
     col.appendChild(h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + doneT.length + ' done · ' + todo.length + ' to go' + (todo.filter(r => urgency(r) === 'late').length ? ' · ' + todo.filter(r => urgency(r) === 'late').length + ' late' : '')));
     col.appendChild(phoneLine(k.id));
     const l = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) });
@@ -1317,7 +1321,7 @@ function deadlineAt(r) {
 }
 function urgency(r) {
   if (isDone(r) || excused(r) || r.status === 'skipask') return null;
-  if (r.carried || r.date < AZ.today()) return 'late';
+  if (r.kind !== 'weekly' && (r.carried || r.date < AZ.today())) return 'late';   // a weekly task's cycle starts on an earlier day; only its due day counts
   const left = deadlineAt(r) - AZ.now();
   return left < 0 ? 'late' : left <= SOON_MIN * 60000 ? 'soon' : null;
 }

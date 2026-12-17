@@ -20,7 +20,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.locator('.item.late .flag.late').count() >= 2 && await p.locator('.item.soon .flag.soon').count() >= 1, 'Tonight shades and flags late and due-soon rows');
   ok(await p.evaluate(() => /SEDONA · 0 DONE · \d+ TO GO · \d+ LATE/i.test([...document.querySelectorAll('.eyebrow')].map(e => e.textContent).join('|'))), 'the header counts what is late');
   ok(await p.evaluate(() => { const f = document.querySelector('.flag.late'); const c = getComputedStyle(f); return c.color === 'rgb(255, 255, 255)'; }), 'the LATE flag is white on red');
+  ok(await p.evaluate(() => urgency({ status: 'open', kind: 'weekly', date: AZ.addDays(AZ.today(), -3), due: AZ.addDays(AZ.today(), 2) }) === null), 'a weekly task due later this week is not late');
+  ok(await p.evaluate(() => { const rows = [...document.querySelectorAll('.list')].find(l => /Still|LATE/.test(l.textContent) && l.querySelector('.flag')); const items = [...rows.querySelectorAll('.item')].filter(i => !/Show all/.test(i.textContent)); const rank = i => i.classList.contains('late') ? 0 : i.classList.contains('soon') ? 1 : 2; return items.every((it, k) => k === 0 || rank(items[k - 1]) <= rank(it)); }), 'Tonight lists late, then due soon, then the rest');
   await p.screenshot({ path: process.env.SHOT || '/tmp/urgency.png' });
+  // her own Today: a tagged 'Do these first' group on top
+  await p.evaluate(() => { Local.set('me', 'sedona'); PARENT_UNLOCKED = false; go('today'); }); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => { const e = [...document.querySelectorAll('.eyebrow')].map(x => x.textContent); const f = e.indexOf('Do these first'), m = e.findIndex(x => /Morning|After school|Evening|Anytime/.test(x)); return f >= 0 && (m < 0 || f < m); }), 'her Today puts Do these first above the time-of-day groups');
+  ok(await p.evaluate(() => { const ey = [...document.querySelectorAll('.eyebrow')].find(x => x.textContent === 'Do these first'); const l = ey.nextElementSibling; return l.querySelectorAll('.flag.late').length >= 1 && l.querySelectorAll('.flag.soon').length >= 1; }), 'her rows carry LATE and DUE SOON tags');
+  ok(await p.evaluate(() => ![...document.querySelectorAll('.eyebrow')].filter(x => /Morning/.test(x.textContent)).some(x => x.nextElementSibling.querySelector('.flag'))), 'a tagged task is not listed twice');
+  await p.screenshot({ path: (process.env.SHOT || '/tmp/urgency.png').replace('.png', '-kid.png') });
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
