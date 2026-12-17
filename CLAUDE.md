@@ -154,3 +154,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 ## v24 (Dec 17, 2026)
 
 - **The calculator takes typed amounts** (Chris: “calculators where they can enter in amounts”). `calcSheet` has three number boxes, **Merit I earn a week**, **For how many weeks** (up to 520) as typed boxes with quick buttons (Your pace / Everything on your list; 1 month … 1 year), and how much she saves as a **slider** (0–100% in 5% steps, “🎯 Save 200 (40%) · Spend 300 💵📺”; Chris: “show what the variety of the merits can do”). Above the slider, **Each week, 500 Merit could become** three tiles: $ saved, $ cash, screen time, at the current rates. Only the answer redraws as she types, so the box keeps focus. Same `calcPlan` / `project` maths as before.
+
+## v25 (Dec 17, 2026)
+
+- **Ask to skip / Pass, in plain sight** (Chris: “I'm not seeing where it says pass on a task. I just see done and later”). It used to hide behind Next up's **Later** sheet. Now **Later** just moves on, and under Done / Later the card shows **Can't do it today? Ask to skip ›** (routines) or **Don't want this one? Pass on it ›** (Extras), opening `passSheet`. Owed tasks show neither. A task further down the list reaches Next up when she taps Later on the ones above it.

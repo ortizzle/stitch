@@ -197,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v24 · a calculator with a save slider';
+const APP_VERSION = 'v25 · ask to skip, in plain sight';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -882,7 +882,9 @@ function nextCard(r, kid) {
   if (r.owed) card.appendChild(h('div', { class: 'small muted', text: 'Owed: it stays on your list until it’s done. Quick means more.' }));
   card.appendChild(h('div', { class: 'row' },
     h('button', { class: 'btn big', style: 'flex:1', onclick: () => timed || r.photo ? go('task', { id: r.id }) : (r.signoff || deepLink(r, kid)) ? expectSheet(r, kid) : quickDone(r) }, r.status === 'started' ? 'Keep going' : timed ? 'Start · lock in ' + fmtPay(r, payNow(r)) : 'Done'),
-    h('button', { class: 'btn ghost', style: 'min-height:52px', onclick: () => (canPass(r) || canAskSkip(r)) ? sheet(r.title, (b, close) => { b.append(h('button', { class: 'btn big', onclick: () => { close(); SKIP.add(r.id); render(); } }, 'Later today'), h('button', { class: 'btn ghost big', onclick: () => { close(); passSheet(r, kid); } }, canPass(r) ? 'Pass on this one' : 'Can’t today? Ask to skip')); }) : (SKIP.add(r.id), render()) }, 'Later')));
+    h('button', { class: 'btn ghost', style: 'min-height:52px', onclick: () => { SKIP.add(r.id); render(); } }, 'Later')));
+  // passing or asking to skip, in plain sight (Chris, Dec 17, 2026: "I just see done and later"); it used to hide behind Later
+  if (canPass(r) || canAskSkip(r)) card.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => passSheet(r, kid) }, canPass(r) ? 'Don’t want this one? Pass on it ›' : 'Can’t do it today? Ask to skip ›'));
   return card;
 }
 function stepsBar(r) {

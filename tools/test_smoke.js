@@ -219,6 +219,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.locator('text=River passed on an Extra').count() === 1 && await p.locator('text=“Big test tomorrow”').count() === 1, 'parents see who passed and why');
   await p.fill('.card:has-text("River passed on an Extra") input.f', '6'); await p.click('.card:has-text("River passed on an Extra") button[aria-label="Offer to Sedona"]'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => { const r = get('x_pass1'); return r.kid === 'sedona' && r.status === 'open' && r.merit === 600 && listFor('sedona', AZ.today()).some(x => x.id === 'x_pass1'); }), 'offered to Sedona at a new price ($6)');
+  ok(await p.evaluate(() => { PARENT_UNLOCKED = false; Local.set('me', 'river'); go('today'); const l = [...document.querySelectorAll('.next button')].map(b => b.textContent).join('|'); Local.set('me', 'chris'); PARENT_UNLOCKED = true; return /Ask to skip ›|Pass on it ›/.test(l); }), 'Next up shows Ask to skip (or Pass) in plain sight');
   // routines: ask to skip, counts only if a parent says yes
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_tidy'); return r && canAskSkip(r) && !canPass(r); }), 'a routine can be asked to skip, not passed');
   await p.evaluate(() => { PARENT_UNLOCKED = false; Local.set('me', 'river'); const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_tidy'); passSheet(r, 'river'); }); await p.waitForTimeout(100);
