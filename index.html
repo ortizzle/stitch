@@ -197,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v22 · see where saving leads';
+const APP_VERSION = 'v22 · plan your earnings, routine edits stick';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -451,8 +451,12 @@ function seedLibrary() {
   if (get('seeded') && !get('seeded_v8')) { const pk = get('task_pack'); if (pk && pk.merit === 10) put(Object.assign({}, pk, { merit: 1, how: pk.how || SEED_TASKS.find(t => t.id === 'pack').how })); const jt = SEED_TASKS.find(t => t.id === 'jar'); if (!DB.records['task_jar']) put(Object.assign({ type: 'task' }, jt, { id: 'task_jar', active: true })); put({ id: 'seeded_v8', type: 'flag', at: Date.now() }); }
   if (get('seeded') && !get('seeded_how')) { SEED_TASKS.forEach(t => { const cur = get('task_' + t.id); if (cur && t.how && cur.how == null) put(Object.assign({}, cur, { how: t.how })); }); put({ id: 'seeded_how', type: 'flag', at: Date.now() }); }
   if (get('seeded')) return;
-  SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) put(Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true })); });
-  put({ id: 'seeded', type: 'flag', at: Date.now() }); put({ id: 'seeded_how', type: 'flag', at: Date.now() }); put({ id: 'seeded_v8', type: 'flag', at: Date.now() });
+  // The starter routines are stamped as old as possible (updatedAt 1), so they only fill in what's missing and never beat a real edit.
+  // Stamped "now", a phone that starts empty (joining, or storage that can't keep anything) re-seeded before it had pulled, and its
+  // fresh defaults overwrote every parent's routine edits in the family Gist (Chris, Dec 17, 2026: "the hair routine … reverts").
+  SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) DB.records['task_' + t.id] = Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true, updatedAt: 1 }); });
+  ['seeded', 'seeded_how', 'seeded_v8'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
+  changed();
 }
 function tasks() { return all('task').filter(t => t.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)); }
 
@@ -957,6 +961,7 @@ KID_VIEWS.bank = function (app) {
   app.appendChild(h('div', { style: 'margin-bottom:12px' }, h('div', { class: 'muted small', text: person(kid).name }), h('h1', { text: 'The Bank' })));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   col.appendChild(bankHero(kid));
+  col.appendChild(h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => calcSheet(kid) }, '🧮 Plan your earnings'));
   col.appendChild(goalCard(kid));
   col.appendChild(withdrawCard(kid));
   { const rq = requestsCard(kid); if (rq) col.appendChild(rq); }
@@ -1157,6 +1162,40 @@ function projectionCard(kid) {   // Chris, Dec 17, 2026 (option C): show where s
     h('div', { class: 'chips' }, picks.map(c => h('button', { class: 'chip' + (c === per ? ' on' : ''), onclick: () => { CTX.proj = c; render(); } }, money(c) + ' a week' + (c === pace && pace >= 100 ? ' (your pace)' : '')))),
     h('div', { style: 'font-weight:600', text: 'In a year you’d have ' + whole(y.bal) + ', and ' + whole(y.int) + ' of it is interest the bank paid you.' }),
     h('div', { class: 'small muted', text: 'In 6 months: ' + whole(half.bal) + ' (' + whole(half.int) + ' interest). The longer you leave it, the faster it grows.' }));
+}
+// The earnings calculator (Chris, Dec 17, 2026: "a calculator too, so the girls can project their earnings")
+function weeklyMeritAll(kid) { return tasks().filter(t => t.kids.includes(kid)).reduce((n, t) => n + (t.weekly ? t.merit : t.merit * (t.days || []).length), 0); }   // every routine, every time
+function weeklyMeritPace(kid) { const since = AZ.addDays(AZ.weekKey(AZ.today()), -28); let sum = 0; bank(kid).lines.forEach(l => { if (l.kind === 'merit' && l.amt > 0 && !l.wait && !/^Put back|^Added/.test(l.label) && l.at && AZ.dateKey(l.at) >= since && AZ.dateKey(l.at) < AZ.weekKey(AZ.today())) sum += l.amt; }); return Math.round(sum / 4); }
+function calcPlan(kid, meritWk, savePct, weeks) {
+  const st = settings(), saveWk = Math.round(meritWk * savePct / 100 * 100 / st.meritPerDollar), spendMerit = Math.round(meritWk * (100 - savePct) / 100) * weeks;
+  const pr = project(kid, saveWk, weeks), g = get_goal(kid);
+  let goalWk = null; if (g && saveWk > 0) { let bal = Math.max(0, bank(kid).saved), n = 0; while (bal < g.cents && n < 520) { bal += saveWk; bal += interestFor(bal); n++; } goalWk = bal >= g.cents ? n : null; }
+  return { saveWk, saved: pr.bal, int: pr.int, spendMerit, cash: Math.floor(spendMerit / st.meritPerDollar) * 100, screen: Math.floor(spendMerit / st.meritPer30) * 30, goal: g, goalWk };
+}
+function calcSheet(kid) {
+  const all_ = weeklyMeritAll(kid), pace = weeklyMeritPace(kid), C = { merit: pace || Math.round(all_ * 0.8 / 10) * 10 || 300, pct: 50, weeks: 26 };
+  sheet('🧮 Plan your earnings', (b) => {
+    const box = h('div', { class: 'stack' }); b.appendChild(box);
+    const draw = () => {
+      clear(box); const r = calcPlan(kid, C.merit, C.pct, C.weeks), stepM = m => { C.merit = Math.max(0, C.merit + m); draw(); };
+      box.append(
+        h('div', { class: 'small muted', text: 'Merit you earn a week' }),
+        stepper(C.merit + ' Merit', '= ' + money(Math.floor(C.merit * 100 / settings().meritPerDollar)) + ' a week', C.merit > 0 ? 2 : 1, 9e9, d => stepM(d * 25)),
+        h('div', { class: 'chips' }, [pace ? ['Your pace', pace] : null, ['Everything on your list', all_]].filter(Boolean).map(([t, v]) => h('button', { class: 'chip' + (C.merit === v ? ' on' : ''), onclick: () => { C.merit = v; draw(); } }, t + ' · ' + v))),
+        h('div', { class: 'small muted', text: 'How much you save' }),
+        h('div', { class: 'chips' }, [0, 25, 50, 75, 100].map(p => h('button', { class: 'chip' + (C.pct === p ? ' on' : ''), onclick: () => { C.pct = p; draw(); } }, p + '%'))),
+        h('div', { class: 'small muted', text: 'For how long' }),
+        h('div', { class: 'chips' }, [[4, '1 month'], [13, '3 months'], [26, '6 months'], [52, '1 year']].map(([w, t]) => h('button', { class: 'chip' + (C.weeks === w ? ' on' : ''), onclick: () => { C.weeks = w; draw(); } }, t))),
+        h('div', { class: 'card stack', id: 'calc-out', style: 'gap:6px;background:var(--cash-bg);border:0' },
+          h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: 'In ' + ({ 4: '1 month', 13: '3 months', 26: '6 months', 52: '1 year' })[C.weeks] }),
+          h('div', { style: 'font-family:var(--head);font-size:30px;font-weight:700;color:var(--cash)', text: '🔒 ' + money(r.saved) + ' saved' }),
+          h('div', { class: 'small', text: r.int > 0 ? money(r.int) + ' of that is interest the bank paid you' : C.pct ? 'Interest starts on your first Sunday' : 'Save some to start earning interest' }),
+          h('div', { class: 'small', text: 'Plus ' + r.spendMerit.toLocaleString() + ' Merit to spend: ' + money(r.cash) + ' cash or ' + mins(r.screen) + ' of screen time' }),
+          r.goal ? h('div', { class: 'small', style: 'font-weight:600', text: r.goalWk != null ? '🎯 You’d have ' + r.goal.title + ' in ' + plural(r.goalWk, 'week') + '.' : '🎯 Save a little to reach ' + r.goal.title + '.' }) : null),
+        h('div', { class: 'small muted', text: 'Saving ' + C.pct + '% means ' + money(r.saveWk) + ' a week into savings. Interest is ' + settings().interestPct + '% each Sunday on what’s saved. This is a plan, not a promise: what you earn depends on what you do.' }));
+    };
+    draw();
+  });
 }
 function savingsChart(kid) {   // savings at the end of each of the last 8 weeks: her deposits, with the interest on top
   const wk0 = AZ.weekKey(AZ.today()), weeks = [];

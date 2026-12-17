@@ -41,6 +41,17 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(/In a year you’d have \$[\d,]+, and \$[\d,]+ of it is interest the bank paid you/.test(await p.locator('#goal').innerText()) && /In 6 months:/.test(await p.locator('#goal').innerText()), 'the goal card shows where saving $10 a week leads');
   await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
   await p.locator('#goal').screenshot({ path: process.env.SHOT || '/tmp/interest.png' });
+  // the earnings calculator
+  ok(await p.evaluate(() => { const r = calcPlan('sedona', 500, 100, 52), pr = project('sedona', 1000, 52); return r.saveWk === 1000 && r.saved === pr.bal && r.int === pr.int && r.spendMerit === 0; }), 'calculator: 500 Merit a week, all saved, is $10 a week into savings');
+  ok(await p.evaluate(() => { const r = calcPlan('sedona', 600, 50, 4); return r.saveWk === 600 && r.spendMerit === 1200 && r.cash === 2400 && r.screen === 240; }), 'calculator: half saved, the rest shown as cash or screen time');
+  ok(await p.evaluate(() => { const r = calcPlan('sedona', 500, 50, 26); return r.goal && r.goalWk > 0; }), 'calculator: says when she’d reach her goal');
+  ok(await p.evaluate(() => weeklyMeritAll('sedona') > 0), 'calculator: knows what doing everything on her list is worth');
+  await p.evaluate(() => { go('bank'); }); await p.waitForTimeout(150);
+  await p.click('button:has-text("Plan your earnings")'); await p.waitForTimeout(150);
+  await p.click('.modal-box .chip:has-text("1 year")'); await p.click('.modal-box .chip:has-text("75%")'); await p.waitForTimeout(100);
+  ok(/In 1 year/.test(await p.locator('#calc-out').innerText()) && /saved/.test(await p.locator('#calc-out').innerText()) && /interest the bank paid you/.test(await p.locator('#calc-out').innerText()), 'the calculator sheet updates as she picks');
+  await p.locator('.modal-box').screenshot({ path: (process.env.SHOT || '/tmp/interest.png').replace('.png', '-calc.png') });
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   // screen time: 30-min steps, at most 2 h
   ok(await p.evaluate(() => { CTX.wd = { to: 'screen', n: 9 }; render(); return /2 h/.test(document.querySelector('#withdraw').innerText) && document.querySelector('#withdraw button[aria-label="More"]').disabled; }), 'screen time stops at 2 h a request');
   ok(await p.evaluate(() => { const n = all('swap').length; askWithdraw('sedona', 'screen', 5); return all('swap').length === n; }), 'more than 2 h at once is refused');
