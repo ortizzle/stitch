@@ -238,6 +238,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.locator('.modal-box >> text=River’s week').count() === 1 && await p.locator('.modal-box >> text=Merit earned').count() === 1 && await p.locator('.modal-box >> text=Wins').count() === 1, 'parent summary sheet opens with Merit and Wins');
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   ok(await p.evaluate(() => { const real = AZ.today; let d = real.call(AZ); while (AZ.weekday(d) !== 0) d = AZ.addDays(d, 1); AZ.today = () => d; Local.set('me', 'river'); PARENT_UNLOCKED = false; go('today'); const has = !!document.querySelector('button.btn') && [...document.querySelectorAll('.card b')].some(b => /Your week/.test(b.textContent)); AZ.today = real; go('today'); return has; }), 'on Sunday her Today starts with Your week');
+  // Tonight shows the whole day: done (checked or not), still to do, and whether her phone is syncing
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_teeth_pm'); if (r && !isDone(r)) put(Object.assign({}, stripVirtual(r), { status: 'verified', verified: true, finishedAt: Date.now(), earned: 5 })); go('check'); }); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => { const sec = [...document.querySelectorAll('.list')].find(l => /Brush your teeth before bed/.test(l.textContent) && /checked/.test(l.textContent)); return !!sec; }), 'a done-and-checked task still shows in Tonight');
+  ok(await p.locator('text=Still to do').count() >= 1, 'Tonight lists what each girl still has to do');
+  ok(await p.locator('text=No word from River’s phone yet').count() === 1, 'with no heartbeat, Tonight says her phone hasn\'t synced');
+  await p.evaluate(() => { put({ id: 'phone_river', type: 'phone', kid: 'river', at: Date.now(), v: APP_VERSION }); render(); }); await p.waitForTimeout(100);
+  ok(await p.locator('text=/River’s phone last synced/').count() === 1, 'with a heartbeat, Tonight shows when her phone last synced');
+  // tutoring folds to one line once saved
+  ok(await p.locator('.card:has-text("Tutoring · River") button:has-text("Edit")').count() === 1 && await p.locator('text=How did tutoring go? · River').count() === 0, 'a saved tutoring report folds to one line with Edit');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

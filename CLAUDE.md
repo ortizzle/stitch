@@ -31,6 +31,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `profile` | `profile_<person>`: chosen theme, and `house`: her Red Rising Color copied from the Howler Pack |
 | `adjust` | a parent's Bank change: `kind` `merit`/`usd`/`screen`, signed `amt`, `reason` (shown in her ledger) |
 | `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
+| `phone` | `phone_<kid>`: her phone's heartbeat (`at`, `v` = APP_VERSION), written on open at most every 10 min when sync is on |
 | `lock` | singleton `locked`: `by`, `at`. Once it exists, Clear all activity is gone on every phone |
 
 **Balances are derived, never stored** (`bank(kid)`): earned (done and not waiting on sign-off) + kudos + tutor bonuses − swaps − bookings − payouts.
@@ -88,3 +89,11 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 ## v13 (Dec 17, 2026)
 
 - **Sunday weekly summary** (Chris). `weekStats(kid, wk)` gathers the week (Merit and cash earned, % done with the change from last week, best and weakest category with 3+ tasks, on-time, quality, tasks that got faster, kudos traits, tutoring, unfinished weekly tasks that started that week, skips and passes). `summarySheet(kid, wk, forParent)`: for her “What went well” then at most two “Next week, try”; for parents “Wins”, up to four “Room to grow”, skip/pass/redo counts and Full report. `summaryCard` shows on her Today and on the parents' Family view on **Sunday (this week) and Monday (the week just ended)**, hideable per week on that device (`sum_seen_…`). Every report card has **Weekly summary ›**.
+
+## v14 (Dec 17, 2026)
+
+- **Tonight shows each girl's whole day** (Chris: Tonight said “0 things done” though River had ticked things off). Per girl: a heartbeat line (`phoneLine`: “River's phone last synced 4:32 PM · v14”, amber after 36 h, or “No word from her phone yet… open the join link on it”), **everything done today** (`doneRow`: time, took, by her app / claimed / marked by a parent; unchecked rows have Good / Partly / Not quite, homework has Sign off, checked rows show ✓ and open the parent task sheet), and **Still to do** (`todoRow`, sorted by slot then due time, late ones say so; first 5, then Show all). Parent screens pull every 2 minutes while open.
+- Likely cause of the empty Tonight: a girl's phone that isn't in family sync keeps its ticks to itself. The heartbeat makes that visible.
+- **Tutoring report folds** to one line once saved (Edit reopens it).
+- **More stitches in Crochet**: buttons, chips, pills, notes, fields, the nav, sheets, eyebrows, the title underline and stitched check marks.
+- **Icon**: a blue circle with a stitched ring and a stitched yellow check (`icon.svg`); `icon-maskable.svg` plus PNGs (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`) for home screens. All in the SW shell.

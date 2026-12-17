@@ -7,6 +7,7 @@
 <title>Stitch</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=Gochi+Hand&family=Patrick+Hand&family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&family=Baloo+2:wght@600;800&family=Lobster&family=Oswald:wght@500;600&display=swap">
 <style>
@@ -136,6 +137,21 @@ body[data-theme="crochet"] .item .t b{font-weight:600}
 body[data-theme="crochet"] .next .k{font-size:12.5px;letter-spacing:.04em}
 body[data-theme="crochet"] #app>.between .muted.small{display:inline-block;background:#FBF6EF;border-radius:999px;padding:2px 8px}
 body[data-theme="crochet"] .steps+div b,body[data-theme="crochet"] .pill{font-weight:600}
+/* More stitches (Chris, Dec 17, 2026: "Sedona has taken to this theme"): buttons, chips, pills, the nav, sheets and the check marks are sewn too */
+body[data-theme="crochet"] .btn:not(.link){outline:2px dashed rgba(255,255,255,.75);outline-offset:-5px}
+body[data-theme="crochet"] .btn.ghost{outline:2px dashed var(--edge);outline-offset:-5px;border-style:solid}
+body[data-theme="crochet"] .chip{border-style:dashed;border-width:2px}
+body[data-theme="crochet"] .chip.on{border-style:dashed}
+body[data-theme="crochet"] .pill{outline:2px dashed color-mix(in srgb,var(--merit) 45%,transparent);outline-offset:-4px}
+body[data-theme="crochet"] .note{outline:2px dashed color-mix(in srgb,var(--kid) 35%,transparent);outline-offset:-5px}
+body[data-theme="crochet"] .f{border-style:dashed}
+body[data-theme="crochet"] nav#nav{border-top:3px dashed #DCCBBB}
+body[data-theme="crochet"] .modal-box{outline:2.5px dashed #DCCBBB;outline-offset:-8px}
+body[data-theme="crochet"] .steps{outline:2px dashed #DCCBBB;outline-offset:2px}
+body[data-theme="crochet"] .dot svg path{stroke-dasharray:4 2.5;stroke-width:3}
+body[data-theme="crochet"] .eyebrow{border:1.5px dashed #DCCBBB}
+body[data-theme="crochet"] h1{text-decoration:underline dashed #DCCBBB 2.5px;text-underline-offset:7px}
+body[data-theme="crochet"] .item{border-bottom-style:dashed}
 /* Crayon, Water, Diner (Chris, Dec 17, 2026, from the canvas mockups) */
 body[data-theme="crayon"]{--bg:#FFFDF7;--hand:'Gochi Hand',cursive;--body:'Nunito',sans-serif;--edge:#B9B2C6;
   background-image:linear-gradient(#E9E4D8 1px,transparent 1px);background-size:100% 30px}
@@ -179,7 +195,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v13 · Sunday weekly summary';
+const APP_VERSION = 'v14 · Tonight shows the whole day, more stitches';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -332,7 +348,7 @@ function swatch(id, size) { return h('span', { 'aria-hidden': 'true', style: 'di
 const person = id => PEOPLE.find(p => p.id === id) || { id, name: id, role: 'kid' };
 const isParent = id => person(id).role === 'parent';
 // No fixed tutoring days (Chris, Dec 16, 2026): a parent logs a session in Tonight's check on any day it happens
-let TUT_OPEN = {};   // girls whose report form is open in Tonight's check, this visit only
+let TUT_OPEN = {}, TUT_EDIT = {};   // girls whose report form is open in Tonight's check, this visit only
 const SLOTS = [
   { id: 'morning', label: 'Morning', end: 9 * 60 },
   { id: 'afterschool', label: 'After school', end: 18 * 60 },
@@ -1021,7 +1037,7 @@ PARENT_VIEWS.family = function (app) {
   const ck = checkItems(today).length;
   col.appendChild(h('button', { class: 'btn ghost big', onclick: () => go('check') }, ck ? 'Tonight’s check · ' + plural(ck, 'item') + ' to look over' : 'Tonight’s check'));
   // open extras and recent activity
-  const open = all('inst').filter(r => r.kind === 'extra' && !isDone(r) && !expired(r) && r.status !== 'rejected');
+  const open = all('inst').filter(r => r.kind === 'extra' && !isDone(r) && !expired(r) && r.status !== 'rejected' && !gone(r));
   if (open.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open extras' })); const l = h('div', { class: 'list' }); open.forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: (r.kid ? person(r.kid).name : 'First to take it') + (r.status === 'started' ? ' · started ' + AZ.clock(r.startedAt) : '') + (r.carried ? '' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, payNow(r)) }), h('button', { class: 'btn link', onclick: () => confirmSheet('Remove this extra?', r.title, 'Remove it', () => { del(r.id); render(); }) }, 'Remove')))); col.appendChild(l); }
   const recent = [];
   KIDS.forEach(k => listFor(k.id, today).forEach(r => { if (isDone(r) && r.finishedAt) recent.push(r); }));
@@ -1186,18 +1202,59 @@ PARENT_VIEWS.check = function (app) {
   if (notYet.length) col.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap' }, notYet.map(k => h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { TUT_OPEN[k.id] = true; render(); } }, 'Log tutoring · ' + k.name))));
   const items = checkItems(today);
   KIDS.forEach(k => {
-    const mine = items.filter(r => r.kid === k.id), sign = listFor(k.id, today).filter(r => r.signoff && isDone(r) && !r.signed);
-    col.appendChild(h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + plural(mine.length, 'thing') + ' done'));
+    const list = listFor(k.id, today), doneT = list.filter(r => isDone(r) && r.finishedAt && AZ.dateKey(r.finishedAt) === today).sort((a, c) => c.finishedAt - a.finishedAt);
+    const todo = list.filter(r => !isDone(r) && !excused(r) && !gone(r)).sort((a, c) => slotIdx(a) - slotIdx(c) || dueMin(a) - dueMin(c));
+    col.appendChild(h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + doneT.length + ' done · ' + todo.length + ' to go'));
+    col.appendChild(phoneLine(k.id));
     const l = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) });
-    sign.forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: 'Needs sign-off (tutor or you)' })), h('button', { class: 'btn good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { signed: true, signedBy: me() })); render(); } }, 'Signed off'))));
-    mine.sort((a, c) => (c.claimed ? 1 : 0) - (a.claimed ? 1 : 0) || (c.photoData ? 1 : 0) - (a.photoData ? 1 : 0) || (payKind(c) === 'usd') - (payKind(a) === 'usd')).forEach(r => l.appendChild(h('div', { class: 'item', style: 'flex-wrap:wrap' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + (r.auto_done ? ' · checked by her app' : '') + (r.claimed ? ' · she says she did it' + (r.claimMin ? ', ' + r.claimMin + ' min' : '') + ' without the app' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }), rateRow3(r))));
-    if (!mine.length && !sign.length) l.appendChild(h('div', { class: 'item muted', text: 'Nothing new.' }));
+    doneT.forEach(r => l.appendChild(doneRow(r)));
+    if (!doneT.length) l.appendChild(h('div', { class: 'item muted', text: 'Nothing done yet today.' }));
     col.appendChild(l);
+    if (todo.length) {
+      const showAll = CHK_ALL[k.id], tl = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) + ';opacity:.95' });
+      col.appendChild(h('div', { class: 'small muted', style: 'padding:2px 4px', text: 'Still to do' }));
+      (showAll ? todo : todo.slice(0, 5)).forEach(r => tl.appendChild(todoRow(r)));
+      if (todo.length > 5) tl.appendChild(h('button', { class: 'item', style: 'justify-content:center;color:var(--ac);font-weight:700', onclick: () => { CHK_ALL[k.id] = !showAll; render(); } }, showAll ? 'Show less' : 'Show all ' + todo.length));
+      col.appendChild(tl);
+    }
     const owed = bank(k.id).cents;
     if (owed > 0) col.appendChild(h('div', { class: 'between card', style: 'background:var(--cash-bg)' }, h('span', null, 'You owe ' + k.name + ' ', h('b', { text: money(owed) })), h('button', { class: 'btn cashb', onclick: () => payoutSheet(k.id, owed) }, 'Mark paid')));
   });
   if (items.length) col.appendChild(h('button', { class: 'btn big', onclick: () => { items.forEach(r => patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: r.auto_done ? r.quality : r.quality || 'good' }))); render(); toast('All confirmed as good'); } }, 'All good · confirm ' + items.length));
 };
+// Tonight shows every girl's whole day (Chris, Dec 17, 2026: "a daily feed of completed activity … what else each girl has to do")
+let CHK_ALL = {};
+function slotIdx(r) { const i = SLOTS.findIndex(s => s.id === (r.slot || 'anytime')); return r.kind === 'weekly' ? 99 : i < 0 ? 50 : i; }
+function doneRow(r) {
+  const meta = [AZ.clock(r.finishedAt)]; if (r.took != null) meta.push('took ' + mins(r.took)); if (r.auto_done) meta.push('by her app'); if (r.claimed) meta.push('she says without the app' + (r.claimMin ? ', ' + r.claimMin + ' min' : '')); if (r.byParent) meta.push('marked by ' + person(r.byParent).title);
+  const wait = r.signoff && !r.signed;
+  if (r.verified && !wait) meta.push('✓ ' + (r.quality === 'partial' ? 'partly' : 'checked'));
+  const row = h('div', { class: 'item', style: 'flex-wrap:wrap' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null,
+    h('span', { class: 't', style: r.verified && !wait ? 'cursor:pointer' : '', onclick: r.verified && !wait ? () => parentTaskSheet(r) : null }, h('b', { text: r.title }), h('span', { text: meta.join(' · ') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }));
+  if (wait) row.appendChild(h('button', { class: 'btn good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { signed: true, signedBy: me(), verified: true, verifiedBy: me() })); render(); } }, 'Sign off'));
+  else if (!r.verified) row.appendChild(rateRow3(r));
+  return row;
+}
+function todoRow(r) {
+  const meta = [];
+  if (r.status === 'skipask') meta.push('asked to skip: ' + (r.skipWhy || ''));
+  else if (r.status === 'started') meta.push('started ' + AZ.clock(r.startedAt));
+  else if (r.status === 'rejected') meta.push('sent back: ' + (r.why || ''));
+  if (r.kind === 'weekly') meta.push('due ' + AZ.dayName(r.due));
+  else if (r.by) meta.push((AZ.at(r.date, r.by) < Date.now() ? 'late · was due ' : 'by ') + AZ.hm12(r.by));
+  else meta.push(slotOf(r.slot).label);
+  if (r.auto) meta.push(r.auto === 'pack' || r.auto === 'jar' ? 'checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min');
+  if (r.carried) meta.push('from ' + AZ.pretty(r.date));
+  return h('button', { class: 'item', onclick: () => parentTaskSheet(r) }, h('span', { class: 'dot', style: 'border-color:var(--edge)' }), h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: meta.join(' · ') })), h('span', { class: 'amt dim', text: fmtPay(r, payNow(r)) }));
+}
+// Is her phone syncing? Each girl's phone leaves a heartbeat, so a parent can tell "she hasn't done it" from "her phone isn't sending"
+function heartbeat(kid) { if (PREVIEW || !Sync.on() || isParent(kid)) return; const p = get('phone_' + kid); if (p && Date.now() - p.at < 10 * 60000 && p.v === APP_VERSION) return; put({ id: 'phone_' + kid, type: 'phone', kid, at: Date.now(), v: APP_VERSION }); }
+function phoneLine(kid) {
+  const p = get('phone_' + kid), nm = person(kid).name;
+  if (!p) return h('div', { class: 'small muted', style: 'padding:0 4px', text: 'No word from ' + nm + '’s phone yet. If she’s ticking things off and they don’t show here, her phone may not be in family sync: open the join link on it.' });
+  const when = AZ.dateKey(p.at) === AZ.today() ? AZ.clock(p.at) : AZ.pretty(AZ.dateKey(p.at)) + ', ' + AZ.clock(p.at), old = Date.now() - p.at > 36 * 3600e3;
+  return h('div', { class: 'small', style: 'padding:0 4px;color:' + (old ? 'var(--warn)' : 'var(--muted)'), text: nm + '’s phone last synced ' + when + (p.v ? ' · ' + String(p.v).split(' ·')[0] : '') + (old ? ' · open Stitch on her phone' : '') });
+}
 // Quality (Chris, Dec 16, 2026): good = full points, partly = partial credit, not quite = back on her list
 function rate(r, q, why) {
   const x = Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: q, partialWhy: q === 'partial' ? (why || '') : null });
@@ -1235,6 +1292,13 @@ function tutorCard(kid, date) {
   const card = h('div', { class: 'card stack', style: 'gap:10px' });
   const draw = () => {
     clear(card);
+    if (cur.work && !TUT_EDIT[kid]) {   // saved: one line, so the rest of Tonight is in reach
+      card.style.gap = '4px';
+      card.appendChild(h('div', { class: 'between' }, h('span', { class: 't' }, h('b', null, swatch(kid), 'Tutoring · ' + person(kid).name + ' · +' + (cur.bonus || 0)), h('div', { class: 'small muted', text: 'Work ' + cur.work + ' · effort ' + (cur.effort === 'ok' ? 'OK' : cur.effort) + ' · respect ' + (cur.respect === 'ok' ? 'OK' : cur.respect) + (cur.note ? ' · “' + cur.note + '”' : '') })),
+        h('button', { class: 'btn ghost', style: 'padding:0 14px;flex:none', onclick: () => { TUT_EDIT[kid] = true; draw(); } }, 'Edit')));
+      return;
+    }
+    card.style.gap = '10px';
     card.appendChild(h('div', { class: 'between', style: 'gap:10px' }, h('b', { text: 'How did tutoring go? · ' + person(kid).name + (settings().tutorName ? ' with ' + settings().tutorName : '') }),
       cur.work ? null : h('button', { class: 'btn ghost', style: 'padding:0 14px;flex:none', onclick: () => { delete TUT_OPEN[kid]; render(); } }, 'No session')));
     card.appendChild(h('div', { class: 'small muted', text: 'Respect and effort earn her up to +' + (settings().tRespGreat + settings().tEffStrong) + '. Work done signs off homework.' }));
@@ -1244,7 +1308,7 @@ function tutorCard(kid, date) {
     card.appendChild(h('button', { class: 'btn', disabled: !(f.work && f.effort && f.respect), onclick: () => {
       put({ id, type: 'tutor', kid, date, work: f.work, effort: f.effort, respect: f.respect, note: note.value.trim(), by: me(), bonus: tutorPts(f), at: Date.now() });
       if (f.work === 'yes') { const hw = listFor(kid, date).find(r => r.taskId === 'task_homework'); if (hw) patch(hw.id, Object.assign({}, stripVirtual(hw), { signed: true, signedBy: 'tutor' })); }
-      render(); toast('Report saved');
+      delete TUT_EDIT[kid]; render(); toast('Report saved');
     } }, cur.work ? 'Update report' : 'Save report'));
     if (cur.work) card.appendChild(h('div', { class: 'small muted', text: 'Saved. Homework is signed off when work is done.' }));
   };
@@ -1619,17 +1683,19 @@ async function boot() {
   if (!PREVIEW) {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-    if (Sync.on()) { await Sync.pull(); if (!isParent(id)) applyAuto(id); }
+    if (Sync.on()) { await Sync.pull(); if (!isParent(id)) { applyAuto(id); heartbeat(id); } }
     render();
   }
 }
 setInterval(() => { if (TICK && VIEW === 'task') TICK(); }, 1000);
+setInterval(async () => { if (PREVIEW || document.visibilityState !== 'visible' || !parentMode() || !Sync.on()) return; if (await Sync.pull() && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 120000);
 setInterval(() => { if (VIEW !== 'task' && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 60000);
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW) return;
   const id = me(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
   if (await Sync.pull()) { if (!isParent(id)) applyAuto(id); }
+  if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
