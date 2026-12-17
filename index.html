@@ -195,7 +195,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v14 · Tonight shows the whole day, more stitches';
+const APP_VERSION = 'v15 · workouts others logged count';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -542,6 +542,23 @@ function deepLink(r, kid) {
   if (r.cat === 'school' && app) return { href: app.path + '#thread', label: 'Open ' + app.name };
   return null;
 }
+// The Howler Pack's family Gist, read only (the Fuel precedent): a workout someone else logged for her counts
+// even before her own Pack app has synced it down. Read at most every 3 minutes.
+let PACK_REMOTE = { at: 0, recs: null };
+async function packRecords() {
+  const local = readJSON('pack_data'), id = readJSON('pack_gist_id'), tok = readJSON('pack_gist_token');
+  let remote = PACK_REMOTE.recs;
+  if (typeof id === 'string' && id && typeof tok === 'string' && tok && Date.now() - PACK_REMOTE.at > 180000 && navigator.onLine !== false) {
+    try {
+      const res = await fetch('https://api.github.com/gists/' + id, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+      if (res.ok) { const g = await res.json(), f = g.files && g.files['howler-pack.json']; if (f) { const txt = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content; const d = JSON.parse(txt || '{}'); remote = d && d.records || null; PACK_REMOTE = { at: Date.now(), recs: remote }; } }
+    } catch (e) { /* offline or refused: the phone's own copy still counts */ }
+  }
+  if (!local && !remote) return null;
+  const recs = Object.assign({}, remote || {}); const lr = (local && local.records) || {};
+  for (const k in lr) if (!recs[k] || (lr[k].updatedAt || 0) > (recs[k].updatedAt || 0)) recs[k] = lr[k];
+  return { records: recs };
+}
 async function readBridges(kid) {
   const p = person(kid); if (!p.study) return;
   const ns = p.study === 'adastra' ? 'adastra_' : 'wayfinder_';
@@ -565,7 +582,7 @@ async function readBridges(kid) {
     const n = res.ok ? await res.json() : null, wkStart = AZ.addDays(today, -AZ.weekday(today));
     BRIDGE.note = n && typeof n.text === 'string' && (n.day === today || (!n.day && n.week === wkStart)) ? n.text : null;
   } catch (e) { BRIDGE.note = null; }
-  const pack = readJSON('pack_data'), pk = {};
+  const pack = await packRecords(), pk = {};
   if (pack && pack.records) { BRIDGE.has.pack = true; for (const id in pack.records) { const r = pack.records[id]; if (r && !r.deleted && r.type === 'workout' && r.member === kid && r.date) pk[r.date] = (pk[r.date] || 0) + (r.min || 0); } }
   const jar = readJSON('wonderjar_data'), jr = {};
   if (jar && jar.records) BRIDGE.has.jar = true;
@@ -718,8 +735,8 @@ function expectSheet(r, kid) {
     if (link) b.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'btn ghost big', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: link.href }, link.label + ' ›'));
     if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
     else {
-      b.appendChild(h('div', { class: 'small muted', text: 'This one ticks itself when you finish in the app.' }));
-      b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); claimSheet(r, kid); } }, 'I did it without the app'));
+      b.appendChild(h('div', { class: 'small muted', text: r.auto === 'pack' ? 'This one ticks itself when a workout is in the Howler Pack, even one someone else logged for you.' : 'This one ticks itself when you finish in the app.' }));
+      b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); claimSheet(r, kid); } }, r.auto === 'pack' ? 'I moved, but it’s not in the Pack' : 'I did it without the app'));
     }
     const pl = passLink(r, kid); if (pl) b.appendChild(h('div', { onclick: () => close() }, pl));
   });
@@ -820,7 +837,7 @@ function itemRow(r, kid) {
   return row;
 }
 function tapItem(r, kid) {
-  if (r.auto && !isDone(r)) { const link = deepLink(r, kid); if (link) openApp(link.href); return; }
+  if (r.auto && !isDone(r)) { expectSheet(r, kid); return; }   // open the app, or say she did it another way (Chris, Dec 17, 2026)
   if (isDone(r)) { if (r.auto_done || r.verified) return; sheet(r.title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Marked done at ' + AZ.clock(r.finishedAt) + '.' })); b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { undoTask(r); close(); render(); } }, 'Not done yet · undo')); }); return; }
   if ((r.steps && r.steps.length) || r.est || r.photo || r.status === 'started') { go('task', { id: r.id }); return; }
   if (r.how || r.signoff || r.note) { expectSheet(r, kid); return; }

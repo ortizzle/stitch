@@ -97,3 +97,8 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 - **Tutoring report folds** to one line once saved (Edit reopens it).
 - **More stitches in Crochet**: buttons, chips, pills, notes, fields, the nav, sheets, eyebrows, the title underline and stitched check marks.
 - **Icon**: a blue circle with a stitched ring and a stitched yellow check (`icon.svg`); `icon-maskable.svg` plus PNGs (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`) for home screens. All in the SW shell.
+
+## v15 (Dec 17, 2026)
+
+- **Workouts someone else logged count** (Chris: Sedona moved, family logged it, but Stitch sent her into the Pack). `packRecords()` merges the phone's `pack_data` with a read-only GET of the Howler Pack's family Gist (`pack_gist_id` / `pack_gist_token`, JSON strings in localStorage, file `howler-pack.json`), at most every 3 minutes (`PACK_REMOTE`), newest `updatedAt` wins; offline or refused, the phone's copy still counts. Like Fuel, Stitch never writes to it. **Don't rename those keys in the Pack without updating Stitch.**
+- **Tapping an app task opens its sheet** instead of jumping into the app: the deep link, plus **I moved, but it's not in the Pack** / **I did it without the app** (counts once a parent confirms) and the pass/skip link. Parents can still **Mark done for her** from Tonight's Still to do.

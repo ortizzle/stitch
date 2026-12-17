@@ -247,6 +247,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.locator('text=/River’s phone last synced/').count() === 1, 'with a heartbeat, Tonight shows when her phone last synced');
   // tutoring folds to one line once saved
   ok(await p.locator('.card:has-text("Tutoring · River") button:has-text("Edit")').count() === 1 && await p.locator('text=How did tutoring go? · River').count() === 0, 'a saved tutoring report folds to one line with Edit');
+  // a workout someone else logged in the Howler Pack counts, read from the Pack's family Gist
+  await p.route('https://api.github.com/gists/packgist1', route => { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Phoenix' }).format(new Date()); route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ files: { 'howler-pack.json': { content: JSON.stringify({ records: { w_fam: { id: 'w_fam', type: 'workout', member: 'sedona', date: d, min: 40, act: 'walk', by: 'kat', updatedAt: Date.now() } } }) } } }) }); });
+  ok(await p.evaluate(async () => { localStorage.setItem('pack_gist_id', JSON.stringify('packgist1')); localStorage.setItem('pack_gist_token', JSON.stringify('tok')); localStorage.removeItem('pack_data'); PACK_REMOTE = { at: 0, recs: null }; await readBridges('sedona'); return BRIDGE.pack[AZ.today()] === 40; }), 'a walk Kat logged for Sedona in the Pack counts from the Pack Gist');
+  await p.evaluate(() => { localStorage.removeItem('pack_gist_id'); localStorage.removeItem('pack_gist_token'); });
+  // tapping an app task offers a choice instead of forcing the app
+  await p.evaluate(() => { PARENT_UNLOCKED = false; Local.set('me', 'sedona'); BRIDGE.pack = {}; BRIDGE.at = Date.now(); go('today'); }); await p.waitForTimeout(150);
+  await p.click('.item:has-text("Howler Pack updated")'); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box >> text=Log it in the Howler Pack').count() === 1 && await p.locator('.modal-box button:has-text("I moved, but it’s not in the Pack")').count() === 1, 'the Pack task opens a sheet: log it, or say she moved');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
