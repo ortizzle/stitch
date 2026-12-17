@@ -38,6 +38,8 @@ h1{font-size:28px} h2{font-size:20px}
 .list{background:var(--card);border-radius:var(--r);display:flex;flex-direction:column}
 .item{display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%;min-height:52px}
 .item:last-child{border-bottom:0}
+.item.late{background:#FDECEC;box-shadow:inset 4px 0 0 var(--bad)} .item.soon{background:#FFF4DC;box-shadow:inset 4px 0 0 var(--warn)}
+.item .t .flag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;border-radius:999px;padding:2px 7px;margin:0 6px 0 0;vertical-align:2px;line-height:1.4} .item .t .flag.late{background:var(--bad);color:#fff} .item .t .flag.soon{background:#FFE2A0;color:#5C3A00}
 .item .t{flex:1;min-width:0}
 .item .t b{display:block;font-weight:600;font-size:15px}
 .item .t span{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
@@ -195,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v19 · Undo puts a task back to open';
+const APP_VERSION = 'v20 · late and due-soon tasks stand out';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1274,7 +1276,7 @@ PARENT_VIEWS.check = function (app) {
   KIDS.forEach(k => {
     const list = listFor(k.id, today), doneT = list.filter(r => isDone(r) && r.finishedAt && AZ.dateKey(r.finishedAt) === today).sort((a, c) => c.finishedAt - a.finishedAt);
     const todo = list.filter(r => !isDone(r) && !excused(r) && !gone(r)).sort((a, c) => slotIdx(a) - slotIdx(c) || dueMin(a) - dueMin(c));
-    col.appendChild(h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + doneT.length + ' done · ' + todo.length + ' to go'));
+    col.appendChild(h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + doneT.length + ' done · ' + todo.length + ' to go' + (todo.filter(r => urgency(r) === 'late').length ? ' · ' + todo.filter(r => urgency(r) === 'late').length + ' late' : '')));
     col.appendChild(phoneLine(k.id));
     const l = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) });
     doneT.forEach(r => l.appendChild(doneRow(r)));
@@ -1305,17 +1307,31 @@ function doneRow(r) {
   else if (!r.verified) row.appendChild(rateRow3(r));
   return row;
 }
+// When a to-do is due, and whether it's late or close (Chris, Dec 17, 2026: "shaded… for quick spotting" on Tonight)
+const SOON_MIN = 60;
+function deadlineAt(r) {
+  if (r.kind === 'weekly') return AZ.at(r.due, '23:59');
+  if (r.by) return AZ.at(r.date, r.by);
+  if (r.steps && r.steps.length) return lastStepAt(r);
+  const e = slotOf(r.slot).end; return AZ.at(r.date, String(Math.floor(e / 60)).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0'));
+}
+function urgency(r) {
+  if (isDone(r) || excused(r) || r.status === 'skipask') return null;
+  if (r.carried || r.date < AZ.today()) return 'late';
+  const left = deadlineAt(r) - AZ.now();
+  return left < 0 ? 'late' : left <= SOON_MIN * 60000 ? 'soon' : null;
+}
 function todoRow(r) {
-  const meta = [];
+  const meta = [], u = urgency(r);
   if (r.status === 'skipask') meta.push('asked to skip: ' + (r.skipWhy || ''));
   else if (r.status === 'started') meta.push('started ' + AZ.clock(r.startedAt));
   else if (r.status === 'rejected') meta.push('sent back: ' + (r.why || ''));
   if (r.kind === 'weekly') meta.push('due ' + AZ.dayName(r.due));
-  else if (r.by) meta.push((AZ.at(r.date, r.by) < Date.now() ? 'late · was due ' : 'by ') + AZ.hm12(r.by));
+  else if (r.by) meta.push((AZ.at(r.date, r.by) < Date.now() ? 'was due ' : 'by ') + AZ.hm12(r.by));
   else meta.push(slotOf(r.slot).label);
   if (r.auto) meta.push(r.auto === 'pack' || r.auto === 'jar' ? 'checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min');
   if (r.carried) meta.push('from ' + AZ.pretty(r.date));
-  return h('button', { class: 'item', onclick: () => parentTaskSheet(r) }, h('span', { class: 'dot', style: 'border-color:var(--edge)' }), h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: meta.join(' · ') })), h('span', { class: 'amt dim', text: fmtPay(r, payNow(r)) }));
+  return h('button', { class: 'item' + (u ? ' ' + u : ''), onclick: () => parentTaskSheet(r) }, h('span', { class: 'dot', style: 'border-color:var(--edge)' }), h('span', { class: 't' }, h('b', null, u ? h('span', { class: 'flag ' + u, text: u === 'late' ? 'LATE' : 'DUE SOON' }) : null, r.title), h('span', { text: meta.join(' · ') })), h('span', { class: 'amt dim', text: fmtPay(r, payNow(r)) }));
 }
 // Is her phone syncing? Each girl's phone leaves a heartbeat, so a parent can tell "she hasn't done it" from "her phone isn't sending"
 function heartbeat(kid) { if (PREVIEW || !Sync.on() || isParent(kid)) return; const p = get('phone_' + kid); if (p && Date.now() - p.at < 10 * 60000 && p.v === APP_VERSION) return; put({ id: 'phone_' + kid, type: 'phone', kid, at: Date.now(), v: APP_VERSION }); }

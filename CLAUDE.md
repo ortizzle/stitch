@@ -11,7 +11,7 @@ The Ortiz family's task, Extras and Merit-bank app. Parents (Chris, Kat) send an
 - **DOM**: build with `h()`, events with `addEventListener`. No `innerHTML`, no inline `onclick`, no `alert`/`confirm`/`prompt` (use `sheet`, `confirmSheet`, `toast`).
 - **Dates**: always `AZ` (America/Phoenix). `AZ.addDays` uses `toISOString` on a UTC-midnight date: pure calendar arithmetic, safe. Never derive "today" from it. Weeks run **Mon–Sun** (`AZ.weekKey`), like the Howler Pack.
 - **Storage**: records live in **IndexedDB** (`stitch_db`, store `kv`, key `data`) since v16; see v16 below. Don't move them back to localStorage.
-- **Tests**: `node tools/test_smoke.js <port>` and `node tools/test_storage.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
+- **Tests**: `node tools/test_smoke.js <port>`, `node tools/test_storage.js <port>` and `node tools/test_urgency.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
 
 ## Data (one private Gist file, `stitch.json`, `{ records }`)
 
@@ -123,3 +123,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 
 - **A tick after an Undo sticks** (Chris: River's Feed Sunny gave the toast but no points and stayed on the list). Undo on a routine she had never touched deletes that day's record (a tombstone), and `patch()` copied the tombstone's `deleted: true` onto every later write, so each tap saved a done record nobody could see. `patch()` now starts fresh from `{ id, type }` when the record is a tombstone. A parent's Clear all activity left the same trap for that day.
 - **Undo goes back to open** (Chris: “an undo should go back to open. The kid can select to skip or do later instead”). The toast's Undo restores the record as it was (e.g. started) or, for a task she hadn't touched, saves it as `open` via `undoTask`; it never deletes. Skipping and leaving it for later stay her separate choices.
+
+## v20 (Dec 17, 2026)
+
+- **Late and due-soon tasks stand out on Tonight's check** (Chris: “shaded or signified… for quick spotting… chat with the girls about outstanding items”). `deadlineAt(r)`: the `by` time, else the last step of an Extra, else the end of its slot (Morning 9:00, After school 6:00, Evening 9:30, Anytime 11:59), else the weekly due day's end. `urgency(r)` is `late` past it (or carried from an earlier day), `soon` within `SOON_MIN` (60 min), never for skip requests. Still to do rows get a red or amber tint with an edge and a **LATE** / **DUE SOON** flag before the title, and each girl's header adds “· N late”. Test: `tools/test_urgency.js` (clock pinned to 5:47 PM).

@@ -1,5 +1,5 @@
 // Stitch service worker: network-first for the app itself, so a reopen always picks up a new version.
-const SHELL = 'stitch-shell-v19';
+const SHELL = 'stitch-shell-v20';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-maskable.svg', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('stitch-shell-') && k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
