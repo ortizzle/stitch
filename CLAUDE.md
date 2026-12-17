@@ -20,7 +20,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 |---|---|
 | `task` | the routine library: `kids`, `days` + `slot` (daily) or `weekly` + `startDay`/`dueDay`, `merit`, `by` (on-time bonus), `auto` (`study`/`reading`/`pack`) + `target` minutes per kid, `signoff` |
 | `inst` | a task on a kid's list. Routine copies are **virtual** until touched, with deterministic ids `d_<task>_<kid>_<date>` / `w_<task>_<kid>_<cycleStart>`, so two phones can't mint two. Sent tasks and Extras are stored (`kind:'extra'`, `kid`, or `kids` for "first to take it" until `claimedBy`). Fields: `pay` (`merit`/`usd`; amounts in points or **cents**), `merit` (the amount), `steps` `[{at, amt}]`, `owed`, `est`, `photo` (required), `note`, `boost`, `sent`/`from`, `status` (`open`/`started`/`done`/`verified`/`rejected`), `startedAt`, `lockedAmt`, `lockUntil`, `finishedAt`, `took` (min), `earned`, `signoff`/`signed`, `photoData` (dropped after 14 days) |
-| `kudos` | "Caught being…": parents only, `amt` from settings |
+| `kudos` | "Caught being…": parents only; `traits` (several allowed), `trait` (the joined words), `amt` = the kudos rate × how many traits |
 | `tutor` | `tutor_<kid>_<date>`: work / effort / respect + note, logged by a parent; `work:'yes'` signs off that day's homework; `bonus` = `tutorPts()` (respect great +15 / OK +5, effort strong +10 / OK +5, so up to +25) |
 | `swap` | Merit → `usd` (cents) or `screen` (minutes) |
 | `screen` | a weekend screen-time booking: `day`, `start`, `mins`, `status` `asked`/`ok`/`no` |
@@ -28,7 +28,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `pitch` | a job a kid proposes with her price; parents approve, counter (`counterCents`, `counterNote`) or decline; approval creates an Extra `x_<pitch>` |
 | `goal` | `goal_<kid>`: savings goal |
 | `settings` | singleton `v`: `meritPerDollar` 50, `meritPer30` 150, `screenCapMin` 180, `ontime` 5, `kudos` 10, `lockFactor` 1.5, `tRespGreat` 15, `tRespOk` 5, `tEffStrong` 10, `tEffOk` 5, `tutorName` (the tutor's name lives only here, in the private Gist, never in the repo) |
-| `profile` | `profile_<person>`: chosen theme |
+| `profile` | `profile_<person>`: chosen theme, and `house`: her Red Rising Color copied from the Howler Pack |
 | `adjust` | a parent's Bank change: `kind` `merit`/`usd`/`screen`, signed `amt`, `reason` (shown in her ledger) |
 | `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
 
@@ -61,3 +61,9 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 - **Points** (Chris): Howler Pack updated is a check-in worth **1** (it doesn't need to be daily); **Wonder Jar happy thought** is a new evening task worth **5** (`auto:'jar'`, category Heart). `seedLibrary` moves an existing library once (`seeded_v8`): the Pack from 10 to 1 only if a parent hadn't changed it, and adds the Jar task.
 - **“A good listener”** joins the Caught being… list.
 - **Partial credit and quality** (Chris: “she made her bed, but it's sloppy… see the trends”). Tonight's check rates each done item **Good** (full), **Partly** (`partialPct`, 50% by default, in Rates; keeps `fullAmt` so it can be changed back) or **Not quite** (back on her list; `redone` counts). All good · confirm marks the rest Good. Tasks her app checked only get Not quite. She sees “Partial credit” on the task. The report's **How well · all time** list shows each rated task's dots and trend (`qualityTrend`: always good / never fully / getting better / slipping / steady), and tapping one lists every rating with the note from a redo.
+
+## v9 (Dec 17, 2026)
+
+- **Kudos**: “hardworking” joins the list (`KUDOS_TRAITS`), and a parent can pick several: each adds the kudos rate (kind + hardworking + a good listener = +30).
+- **Family Colors** (Chris: in the parent view it was hard to tell the girls apart). Each person wears the Red Rising Color they picked in the Howler Pack (`HOUSES`, same hex values as the Pack). `syncColors()` at boot copies `member_<id>.house` from the Pack's `pack_data` into `profile_<id>.house`, so every phone shows it even without the Pack; before that, the Pack's defaults (`HOUSE_DEFAULT`: Chris Red, Kat Obsidian, Sedona Violet, River Copper). Shown as a swatch and colored edge on the Family tiles, her parent view, Tonight's check and the report. Names stay in the text color.
+- **Partial credit has a reason**: Partly opens a sheet asking “What would make it full credit?” (optional, `partialWhy`); she sees “Partial credit: …” on the task, and the quality sheet shows it.

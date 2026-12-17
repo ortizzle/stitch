@@ -168,13 +168,23 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('family'); kudosSheet('river'); }); await p.waitForTimeout(100);
   ok(await p.locator('.modal-box .chip:has-text("a good listener")').count() === 1, 'kudos list has a good listener');
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  await p.evaluate(() => { kudosSheet('river'); }); await p.waitForTimeout(100);
+  await p.click('.modal-box .chip:has-text("hardworking")'); await p.click('.modal-box .chip:has-text("a good listener")');
+  ok(await p.locator('.modal-box button:has-text("Send · +30")').count() === 1, 'three kudos picked: +30');
+  await p.click('.modal-box button:has-text("Send · +30")'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => { const k = all('kudos').filter(x => x.kid === 'river').pop(); return k.amt === 30 && k.trait === 'kind, hardworking and a good listener'; }), 'kudos saves all three traits for +30');
+  // family Colors come from the Howler Pack
+  ok(await p.evaluate(() => { localStorage.setItem('pack_data', JSON.stringify({ records: { member_river: { id: 'member_river', type: 'member', mid: 'river', house: 'Pink' } } })); syncColors(); return colorName('river') === 'Pink' && kidColor('river') === '#d44a8a' && colorName('sedona') === 'Violet'; }), 'River takes her Pack Color (Pink); Sedona keeps the Pack default (Violet)');
+  await p.evaluate(() => go('family')); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => [...document.querySelectorAll('.tile')].some(t => /River/.test(t.textContent) && getComputedStyle(t).borderTopColor === 'rgb(212, 74, 138)')), 'River\'s family tile wears her Color');
   // partial credit: Good / Partly / Not quite in Tonight's check
   await p.evaluate(() => { put({ id: 'qbed1', type: 'inst', kind: 'extra', kid: 'sedona', title: 'Make your bed', merit: 6, pay: 'merit', date: AZ.today(), status: 'done', finishedAt: Date.now(), earned: 6 }); go('check'); }); await p.waitForTimeout(150);
   await p.click('.item:has-text("Make your bed") button:has-text("Partly")'); await p.waitForTimeout(100);
-  ok(await p.evaluate(() => { const r = get('qbed1'); return r.quality === 'partial' && r.earned === 3 && r.fullAmt === 6 && r.verified; }), 'Partly gives half (3 of 6) and remembers the full amount');
+  await p.fill('.modal-box input.f', 'Pillows on the floor'); await p.click('.modal-box button:has-text("Give")'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => { const r = get('qbed1'); return r.quality === 'partial' && r.earned === 3 && r.fullAmt === 6 && r.verified && r.partialWhy === 'Pillows on the floor'; }), 'Partly gives half (3 of 6), keeps the full amount and the reason');
   ok(await p.evaluate(() => { rate(get('qbed1'), 'good'); const r = get('qbed1'); return r.earned === 6 && r.quality === 'good' && r.fullAmt == null; }), 'changing it to Good restores the full amount');
-  await p.evaluate(() => { Local.set('me', 'sedona'); PARENT_UNLOCKED = false; patch('qbed1', Object.assign({}, get('qbed1'), { quality: 'partial', earned: 3, fullAmt: 6 })); go('today'); CTX.showDone = true; render(); }); await p.waitForTimeout(100);
-  ok(await p.locator('text=Partial credit').count() >= 1, 'she sees partial credit on her done task');
+  await p.evaluate(() => { Local.set('me', 'sedona'); PARENT_UNLOCKED = false; patch('qbed1', Object.assign({}, get('qbed1'), { quality: 'partial', earned: 3, fullAmt: 6, partialWhy: 'Pillows on the floor' })); go('today'); CTX.showDone = true; render(); }); await p.waitForTimeout(100);
+  ok(await p.locator('text=Partial credit: Pillows on the floor').count() >= 1, 'she sees partial credit and why on her done task');
   // quality trend in the report
   await p.evaluate(() => { const n = Date.now(); ['partial', 'partial', 'partial', 'good', 'good', 'good'].forEach((q, i) => put({ id: 'qt' + i, type: 'inst', kind: 'extra', kid: 'river', title: 'Tidy your room', merit: 5, date: AZ.today(), status: 'verified', verified: true, quality: q, redone: i === 0 ? 1 : 0, finishedAt: n - (7 - i) * 864e5, earned: 5 })); Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('report'); }); await p.waitForTimeout(150);
   ok(await p.locator('button:has-text("Tidy your room") >> text=getting better').count() === 1, 'report shows Tidy your room getting better');
