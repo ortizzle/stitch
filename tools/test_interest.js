@@ -48,8 +48,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => weeklyMeritAll('sedona') > 0), 'calculator: knows what doing everything on her list is worth');
   await p.evaluate(() => { go('bank'); }); await p.waitForTimeout(150);
   await p.click('button:has-text("Plan your earnings")'); await p.waitForTimeout(150);
-  await p.click('.modal-box .chip:has-text("1 year")'); await p.click('.modal-box .chip:has-text("75%")'); await p.waitForTimeout(100);
-  ok(/In 1 year/.test(await p.locator('#calc-out').innerText()) && /saved/.test(await p.locator('#calc-out').innerText()) && /interest the bank paid you/.test(await p.locator('#calc-out').innerText()), 'the calculator sheet updates as she picks');
+  await p.fill('.modal-box input[aria-label="Merit you earn a week"]', '500');
+  await p.fill('.modal-box input[aria-label="Merit you save a week"]', '500');
+  await p.fill('.modal-box input[aria-label="Weeks"]', '52'); await p.waitForTimeout(100);
+  const want = await p.evaluate(() => money(project('sedona', 1000, 52).bal));
+  ok((await p.locator('#calc-out').innerText()).includes('After 52 weeks') && (await p.locator('#calc-out').innerText()).includes(want + ' saved'), 'typed amounts: 500 earned, 500 saved, 52 weeks → ' + want);
+  ok(await p.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-label') === 'Weeks'), 'typing keeps her in the box (only the answer redraws)');
+  await p.fill('.modal-box input[aria-label="Merit you save a week"]', '900'); await p.waitForTimeout(50);
+  ok(/can’t save more than you earn/.test(await p.locator('.modal-box').innerText()), 'saving more than she earns is explained');
+  await p.click('.modal-box .chip:has-text("Half")'); await p.waitForTimeout(50);
+  ok(await p.locator('.modal-box input[aria-label="Merit you save a week"]').inputValue() === '250', 'quick buttons fill the box');
   await p.locator('.modal-box').screenshot({ path: (process.env.SHOT || '/tmp/interest.png').replace('.png', '-calc.png') });
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   // screen time: 30-min steps, at most 2 h

@@ -150,3 +150,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 ## v23 (Dec 17, 2026)
 
 - **👀 See her screens** (Chris: “an easier way for me to see the girls' view… settings, select their environment… parent code… re-switch my name back”). Her parent view has **👀 See Sedona's screens**: `peekAt(kid)` sets `PEEK`, so `me()` is her (her theme, her Today / Bank / Me tabs) while `realMe()` stays the phone's owner and `parentMode()` is false. A dark bar on top (`.peekbar`) says “Sedona's screens · just looking” with **Back to me** (`peekEnd`, straight to her parent view, no passcode); her Me tab's Parent view button does the same. It's read-only: `put`/`del` refuse while peeking, a toast says “Just looking…” (and replaces any success toast that would follow; no confetti), and boot / reopen / interest use `realMe()` and skip while peeking. Minutes her study and Pack apps report live on her phone, so “0 of 15 min” on a self-checking task can differ from what she sees.
+
+## v24 (Dec 17, 2026)
+
+- **The calculator takes typed amounts** (Chris: “calculators where they can enter in amounts”). `calcSheet` has three number boxes, **Merit I earn a week**, **Merit I save a week**, **For how many weeks** (up to 520), each with quick buttons that fill it (Your pace / Everything on your list; Half / All of it / None; 1 month / 3 months / 6 months / 1 year). Only the answer redraws as she types, so the box keeps focus. Saving more than she earns counts what she earns and says so. Same `calcPlan` / `project` maths as before.

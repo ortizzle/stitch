@@ -197,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v23 · see her screens in one tap';
+const APP_VERSION = 'v24 · type amounts in the calculator';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1182,29 +1182,33 @@ function calcPlan(kid, meritWk, savePct, weeks) {
   let goalWk = null; if (g && saveWk > 0) { let bal = Math.max(0, bank(kid).saved), n = 0; while (bal < g.cents && n < 520) { bal += saveWk; bal += interestFor(bal); n++; } goalWk = bal >= g.cents ? n : null; }
   return { saveWk, saved: pr.bal, int: pr.int, spendMerit, cash: Math.floor(spendMerit / st.meritPerDollar) * 100, screen: Math.floor(spendMerit / st.meritPer30) * 30, goal: g, goalWk };
 }
-function calcSheet(kid) {
-  const all_ = weeklyMeritAll(kid), pace = weeklyMeritPace(kid), C = { merit: pace || Math.round(all_ * 0.8 / 10) * 10 || 300, pct: 50, weeks: 26 };
+function calcSheet(kid) {   // typed amounts (Chris, Dec 17, 2026: "calculators where they can enter in amounts"); the answer updates as she types
+  const all_ = weeklyMeritAll(kid), pace = weeklyMeritPace(kid), C = { merit: pace || Math.round(all_ * 0.8 / 10) * 10 || 300, save: 0, weeks: 26 };
+  C.save = Math.round(C.merit / 2);
   sheet('🧮 Plan your earnings', (b) => {
-    const box = h('div', { class: 'stack' }); b.appendChild(box);
-    const draw = () => {
-      clear(box); const r = calcPlan(kid, C.merit, C.pct, C.weeks), stepM = m => { C.merit = Math.max(0, C.merit + m); draw(); };
-      box.append(
-        h('div', { class: 'small muted', text: 'Merit you earn a week' }),
-        stepper(C.merit + ' Merit', '= ' + money(Math.floor(C.merit * 100 / settings().meritPerDollar)) + ' a week', C.merit > 0 ? 2 : 1, 9e9, d => stepM(d * 25)),
-        h('div', { class: 'chips' }, [pace ? ['Your pace', pace] : null, ['Everything on your list', all_]].filter(Boolean).map(([t, v]) => h('button', { class: 'chip' + (C.merit === v ? ' on' : ''), onclick: () => { C.merit = v; draw(); } }, t + ' · ' + v))),
-        h('div', { class: 'small muted', text: 'How much you save' }),
-        h('div', { class: 'chips' }, [0, 25, 50, 75, 100].map(p => h('button', { class: 'chip' + (C.pct === p ? ' on' : ''), onclick: () => { C.pct = p; draw(); } }, p + '%'))),
-        h('div', { class: 'small muted', text: 'For how long' }),
-        h('div', { class: 'chips' }, [[4, '1 month'], [13, '3 months'], [26, '6 months'], [52, '1 year']].map(([w, t]) => h('button', { class: 'chip' + (C.weeks === w ? ' on' : ''), onclick: () => { C.weeks = w; draw(); } }, t))),
-        h('div', { class: 'card stack', id: 'calc-out', style: 'gap:6px;background:var(--cash-bg);border:0' },
-          h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: 'In ' + ({ 4: '1 month', 13: '3 months', 26: '6 months', 52: '1 year' })[C.weeks] }),
-          h('div', { style: 'font-family:var(--head);font-size:30px;font-weight:700;color:var(--cash)', text: '🔒 ' + money(r.saved) + ' saved' }),
-          h('div', { class: 'small', text: r.int > 0 ? money(r.int) + ' of that is interest the bank paid you' : C.pct ? 'Interest starts on your first Sunday' : 'Save some to start earning interest' }),
-          h('div', { class: 'small', text: 'Plus ' + r.spendMerit.toLocaleString() + ' Merit to spend: ' + money(r.cash) + ' cash or ' + mins(r.screen) + ' of screen time' }),
-          r.goal ? h('div', { class: 'small', style: 'font-weight:600', text: r.goalWk != null ? '🎯 You’d have ' + r.goal.title + ' in ' + plural(r.goalWk, 'week') + '.' : '🎯 Save a little to reach ' + r.goal.title + '.' }) : null),
-        h('div', { class: 'small muted', text: 'Saving ' + C.pct + '% means ' + money(r.saveWk) + ' a week into savings. Interest is ' + settings().interestPct + '% each Sunday on what’s saved. This is a plan, not a promise: what you earn depends on what you do.' }));
-    };
-    draw();
+    const num = (val, on, label, aria) => { const i = h('input', { class: 'f', type: 'number', inputmode: 'numeric', min: 0, value: val, 'aria-label': aria, style: 'width:120px;font-size:20px;font-weight:700;text-align:right' });
+      i.addEventListener('input', () => { const v = parseInt(i.value, 10); on(isNaN(v) || v < 0 ? 0 : v); out(); }); i.addEventListener('focus', () => i.select()); return h('div', { class: 'between', style: 'gap:10px' }, h('span', { text: label }), i); };
+    const fMerit = num(C.merit, v => { C.merit = v; }, 'Merit I earn a week', 'Merit you earn a week');
+    const fSave = num(C.save, v => { C.save = v; }, 'Merit I save a week', 'Merit you save a week');
+    const fWeeks = num(C.weeks, v => { C.weeks = Math.min(v, 520); }, 'For how many weeks', 'Weeks');
+    const set = (el, v) => { const i = el.querySelector('input'); i.value = v; i.dispatchEvent(new Event('input')); };
+    const quick = (items) => h('div', { class: 'chips' }, items.map(([t, fn]) => h('button', { class: 'chip', onclick: fn }, t)));
+    const res = h('div', { class: 'card stack', id: 'calc-out', style: 'gap:6px;background:var(--cash-bg);border:0' }), note = h('div', { class: 'small muted' });
+    b.append(fMerit, quick([pace ? ['Your pace · ' + pace, () => set(fMerit, pace)] : null, ['Everything on your list · ' + all_, () => set(fMerit, all_)]].filter(Boolean)),
+      fSave, quick([['Half', () => set(fSave, Math.round(C.merit / 2))], ['All of it', () => set(fSave, C.merit)], ['None', () => set(fSave, 0)]]),
+      fWeeks, quick([['1 month', () => set(fWeeks, 4)], ['3 months', () => set(fWeeks, 13)], ['6 months', () => set(fWeeks, 26)], ['1 year', () => set(fWeeks, 52)]]),
+      res, note);
+    function out() {
+      const save = Math.min(C.save, C.merit), pct = C.merit ? save / C.merit * 100 : 0, r = calcPlan(kid, C.merit, pct, C.weeks), st = settings();
+      clear(res).append(
+        h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: 'After ' + plural(C.weeks, 'week') }),
+        h('div', { style: 'font-family:var(--head);font-size:30px;font-weight:700;color:var(--cash)', text: '🔒 ' + money(r.saved) + ' saved' }),
+        h('div', { class: 'small', text: r.int > 0 ? money(r.int) + ' of that is interest the bank paid you' : save ? 'Interest starts on your first Sunday' : 'Save some to start earning interest' }),
+        h('div', { class: 'small', text: 'Plus ' + r.spendMerit.toLocaleString() + ' Merit to spend: ' + money(r.cash) + ' cash or ' + mins(r.screen) + ' of screen time' }),
+        r.goal ? h('div', { class: 'small', style: 'font-weight:600', text: r.goalWk != null ? '🎯 You’d have ' + r.goal.title + ' in ' + plural(r.goalWk, 'week') + '.' : '🎯 Save a little to reach ' + r.goal.title + '.' }) : null);
+      note.textContent = (C.save > C.merit ? 'You can’t save more than you earn, so this counts ' + C.merit + '. ' : '') + save + ' Merit a week is ' + money(r.saveWk) + ' into savings (' + st.meritPerDollar + ' Merit = $1). Interest is ' + st.interestPct + '% each Sunday on what’s saved. This is a plan, not a promise: what you earn depends on what you do.';
+    }
+    out();
   });
 }
 function savingsChart(kid) {   // savings at the end of each of the last 8 weeks: her deposits, with the interest on top
