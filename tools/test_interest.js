@@ -1,0 +1,46 @@
+// Interest on savings, the savings chart, and screen time in 30-min steps up to 2 h. node tools/test_interest.js [port]
+const { chromium } = require('playwright');
+const PORT = process.argv[2] || 4520, URL = `http://localhost:${PORT}/index.html`;
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
+  await p.clock.install({ time: new Date('2026-12-14T17:00:00Z') });   // Mon Dec 14, 10 AM Arizona
+  await p.goto(URL); await p.waitForTimeout(400);
+  await p.click('.modal-box button:has-text("Sedona")'); await p.waitForTimeout(300);
+  await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove());
+    put({ id: 'a1', type: 'adjust', kid: 'sedona', kind: 'merit', amt: 1500, by: 'kat', at: Date.now() });
+    put({ id: 'goal_sedona', type: 'goal', kid: 'sedona', title: 'Earbuds', cents: 2500 });
+    askWithdraw('sedona', 'save', 10); accrueInterest(); });
+  ok(await p.evaluate(() => bank('sedona').saved === 1000 && all('interest').length === 0), 'no interest before Sunday');
+  // Sunday 7 PM: not yet; 8 PM: paid
+  await p.clock.setSystemTime(new Date('2026-12-21T02:00:00Z')); // Sun Dec 20, 7 PM AZ
+  ok(await p.evaluate(() => { accrueInterest(); return all('interest').length === 0; }), 'not before 8 PM Sunday');
+  await p.clock.setSystemTime(new Date('2026-12-21T03:30:00Z')); // Sun 8:30 PM AZ
+  ok(await p.evaluate(() => { accrueInterest(); accrueInterest(); const r = all('interest'); return r.length === 1 && r[0].cents === 20 && r[0].id === 'int_sedona_2026-12-14'; }), 'Sunday 8 PM pays 2% once: 20¢ on $10');
+  ok(await p.evaluate(() => bank('sedona').saved === 1020 && bank('sedona').interest === 20), 'interest goes into her savings');
+  // money she asked to take out doesn't earn; next week compounds
+  await p.clock.setSystemTime(new Date('2026-12-22T17:00:00Z')); // Tue
+  await p.evaluate(() => { askFromSavings('sedona', 100, 'Book'); });
+  await p.clock.setSystemTime(new Date('2026-12-28T04:00:00Z')); // Sun Dec 27, 9 PM AZ
+  ok(await p.evaluate(() => { accrueInterest(); const r = DB.records['int_sedona_2026-12-21']; return r && r.base === 920 && r.cents === 18; }), 'week 2: 2% on $9.20 still locked (the $1 asked out earns nothing)');
+  // cap setting
+  ok(await p.evaluate(() => { const c = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, c, { v: Object.assign({}, c.v, { interestCapDollars: 5 }) })); const v = interestFor(2000); put(Object.assign({}, c, { v: Object.assign({}, c.v, { interestCapDollars: 0 }) })); return v === 10 && interestFor(2000) === 40; }), 'a cap, when set, limits interest; 0 means no cap');
+  // Today cheer, goal card line, chart
+  await p.clock.setSystemTime(new Date('2026-12-28T15:00:00Z')); // Mon 8 AM
+  await p.evaluate(() => go('today')); await p.waitForTimeout(200);
+  ok(/Your savings grew by \$0\.18 while you slept/.test(await p.evaluate(() => document.body.innerText)), 'her Today cheers the interest');
+  await p.evaluate(() => go('bank')); await p.waitForTimeout(200);
+  const t = await p.evaluate(() => document.body.innerText);
+  ok(/Your savings grow 2% every Sunday/.test(t) && /This Sunday: \+\$0\.\d\d interest/.test(t) && /earned \$0\.38 so far/.test(t), 'the goal card shows the rate, this Sunday’s interest and the total');
+  ok(/interest gets you to Earbuds \d+ weeks? sooner/.test(t), 'it says how much sooner interest gets her there');
+  ok(await p.evaluate(() => { const svg = document.querySelector('#goal svg[role=img]'); return svg && svg.querySelectorAll('rect[fill="#E3A21A"]').length >= 1 && svg.querySelectorAll('rect[fill="#1F7A55"]').length >= 2 && /interest/.test(svg.getAttribute('aria-label')); }), 'the chart stacks interest on her deposits');
+  ok(/You put in \$9\b/.test(t) && /Interest earned \$0\.38/.test(t), 'the legend names both parts with their amounts');
+  await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
+  await p.locator('#goal').screenshot({ path: process.env.SHOT || '/tmp/interest.png' });
+  // screen time: 30-min steps, at most 2 h
+  ok(await p.evaluate(() => { CTX.wd = { to: 'screen', n: 9 }; render(); return /2 h/.test(document.querySelector('#withdraw').innerText) && document.querySelector('#withdraw button[aria-label="More"]').disabled; }), 'screen time stops at 2 h a request');
+  ok(await p.evaluate(() => { const n = all('swap').length; askWithdraw('sedona', 'screen', 5); return all('swap').length === n; }), 'more than 2 h at once is refused');
+  ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
+  await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
+})();

@@ -197,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v21 · a real bank, with savings';
+const APP_VERSION = 'v21 · a real bank, with savings and interest';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -406,7 +406,7 @@ const SLOTS = [
 ];
 const slotOf = id => SLOTS.find(s => s.id === id) || SLOTS[3];
 const CATS = { hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
-const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50 };
+const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50, interestPct: 2, interestCapDollars: 0 };
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
   { id: 'clean', name: 'Clean' }, { id: 'scrapbook', name: 'Sticker scrapbook' }, { id: 'pencil', name: 'Colored pencil' }, { id: 'crochet', name: 'Crochet' },
@@ -564,11 +564,13 @@ function bank(kid) {
     else if (w.to === 'merit') line('merit', w.get, 'Put back in the bank · ' + swapAmt(w.from, w.give));
     else if (w.from === 'save') line('usd', w.get, 'From savings' + why);
     else line(w.from, -w.give, 'Withdrew ' + swapAmt(w.to, w.get) + why); });
+  let interest = 0;
+  all('interest').forEach(r => { if (r.kid !== kid) return; saved += r.cents; interest += r.cents; lines.push({ at: r.at, label: '🌱 Interest · ' + r.rate + '% on ' + money(r.base) + ' in savings', amt: r.cents, kind: 'usd' }); });
   all('screen').forEach(b => { if (b.kid !== kid || b.status === 'no') return; screen -= b.mins; });
   all('adjust').forEach(a => { if (a.kid !== kid) return; if (a.kind === 'usd') cents += a.amt; else if (a.kind === 'screen') screen += a.amt; else merit += a.amt; lines.push({ at: a.at, label: (a.amt < 0 ? 'Taken off' : 'Added') + ' by ' + person(a.by).title + (a.reason ? ' · ' + a.reason : ''), amt: a.kind === 'screen' ? 0 : a.amt, kind: a.kind === 'usd' ? 'usd' : 'merit', screen: a.kind === 'screen' ? a.amt : 0 }); });
   all('payout').forEach(p => { if (p.kid !== kid) return; cents -= p.cents; lines.push({ at: p.at, label: 'Paid out by ' + person(p.by).title + ' · ' + (p.method || 'cash'), amt: -p.cents, kind: 'usd' }); });
   lines.sort((a, b) => (b.at || 0) - (a.at || 0));
-  return { merit, cents, screen, saved, lines, held, heldSaved };
+  return { merit, cents, screen, saved, interest, lines, held, heldSaved };
 }
 function weekendOf(date) { const wd = AZ.weekday(date); const sat = AZ.addDays(date, wd === 0 ? -1 : 6 - wd); return [sat, AZ.addDays(sat, 1)]; }
 function screenBookedWeekend(kid, date) { const [sat, sun] = weekendOf(date); return all('screen').filter(b => b.kid === kid && b.status !== 'no' && (b.day === sat || b.day === sun)).reduce((s, b) => s + b.mins, 0); }
@@ -816,6 +818,7 @@ KID_VIEWS.today = function (app) {
     h('button', { class: 'pill', style: 'border:0;min-height:44px', onclick: () => go('bank') }, coin(), b.merit + ' Merit', b.cents ? ' · ' + money(b.cents) : '')));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   { const sc = summaryCard(kid, false); if (sc) col.appendChild(sc); }
+  { const ic = interestCheer(kid); if (ic) col.appendChild(ic); }
   { const gm = goalMilestone(kid); if (gm) col.appendChild(gm); }
   // Caught being kind today
   all('kudos').filter(k => k.kid === kid && k.date === today).slice(-1).forEach(k => col.appendChild(h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)), h('div', null, h('div', { style: 'font-weight:700', text: person(k.by).title + ' caught you being ' + k.trait + ' · +' + k.amt }), k.note ? h('div', { class: 'small', text: '“' + k.note + '”' }) : null))));
@@ -983,7 +986,7 @@ KID_VIEWS.bank = function (app) {
 // in the bank (from usd/screen → merit, status 'ok' at once). Older swaps have no status and count as done.
 const WITHDRAW = [   // her three choices (Chris, Dec 17, 2026); add a row for a new reward
   { id: 'usd', label: 'Cash', icon: '💵', sub: 'for something you need', unit: () => settings().meritPerDollar, get: 100, step: '$1', ask: true },
-  { id: 'screen', label: 'Screen time', icon: '📺', sub: 'to watch a show', unit: () => settings().meritPer30, get: 30, step: '30 min', ask: true },
+  { id: 'screen', label: 'Screen time', icon: '📺', sub: '30 min at a time, up to 2 h', unit: () => settings().meritPer30, get: 30, step: '30 min', ask: true, maxN: 4 },   // Chris: 30-minute steps only, at most 2 h a request
   { id: 'save', label: 'Savings', icon: '🎯', sub: 'for your big goal', unit: () => settings().meritPerDollar, get: 100, step: '$1', ask: false },
 ];
 const CASH_FOR = ['Book fair', 'A book', 'A toy', 'Something else'];
@@ -995,7 +998,7 @@ function couldBe(merit) { return WITHDRAW.filter(w => w.id !== 'save').map(w => 
 function perMinute() { return settings().meritPer30 / 30; }
 function askWithdraw(kid, to, n, why) {
   const w = wOpt(to), give = w.unit() * n, get = w.get * n, g = get_goal(kid);
-  if (n < 1 || give > bank(kid).merit) return;
+  if (n < 1 || give > bank(kid).merit || (w.maxN && n > w.maxN)) return;
   const rec = { id: rid('swap'), type: 'swap', kid, from: 'merit', to, give, get, status: w.ask ? 'asked' : 'ok', at: Date.now(), date: AZ.today() };
   if (why) rec.for = why; if (to === 'save' && g) rec.goal = g.title;
   put(rec); CTX.wd = null; if (!w.ask) confetti(); render();
@@ -1044,16 +1047,16 @@ function withdrawCard(kid) {
         return h('button', { class: 'btn ghost', style: 'min-height:64px;justify-content:flex-start;text-align:left' + (w.id === 'save' ? ';border-color:var(--cash)' : ''), disabled: !can, onclick: () => { CTX.wd = { to: w.id, n: 1 }; render(); } },
           h('span', { style: 'display:flex;align-items:center;gap:12px;width:100%' }, h('span', { style: 'font-size:26px', text: w.icon }),
             h('span', { style: 'flex:1;display:flex;flex-direction:column' }, h('b', { text: w.id === 'save' && g ? 'Save for ' + g.title : w.label }), h('span', { class: 'small muted', text: w.id === 'save' ? (g ? 'locked in toward your goal' : 'locked in for something big') : w.sub })),
-            h('span', { class: 'small muted', style: 'white-space:nowrap', text: can ? 'up to ' + up : (w.unit() - b.merit) + ' more' }))); })),
+            h('span', { class: 'small muted', style: 'white-space:nowrap', text: can ? 'up to ' + (w.maxN && Math.floor(b.merit / w.unit()) > w.maxN ? swapAmt(w.id, w.maxN * w.get).replace(' screen time', '') : up) : (w.unit() - b.merit) + ' more' }))); })),
       h('div', { class: 'small muted', text: 'Or keep it in the bank. Merit never runs out.' }));
     return card;
   }
-  const w = wOpt(W.to), max = Math.floor(b.merit / w.unit()); W.n = Math.max(1, Math.min(W.n, max));
+  const w = wOpt(W.to), max = Math.min(Math.floor(b.merit / w.unit()), w.maxN || 99); W.n = Math.max(1, Math.min(W.n, max));
   const give = w.unit() * W.n, get = w.get * W.n, step = d => { W.n = Math.max(1, Math.min(max, W.n + d)); render(); }, left = b.merit - give;
   card.append(h('div', { class: 'between' }, h('b', { text: w.icon + ' ' + (w.id === 'save' ? 'Savings' : w.label) + ' · how much?' }), h('button', { class: 'btn link', onclick: () => { CTX.wd = null; render(); } }, 'Back')));
   if (w.id === 'screen') {
     card.append(stepper(mins(get), 'for ' + give + ' Merit', W.n, max, step),
-      h('div', { class: 'small', text: perMinute() + ' Merit a minute · 30 min is about one show. Your ' + b.merit + ' Merit could be up to ' + mins(Math.floor(b.merit / w.unit()) * 30) + '.' }));
+      h('div', { class: 'small', text: settings().meritPer30 + ' Merit for each 30 min (about one show), up to 2 h at a time. That’s ' + perMinute() + ' Merit a minute.' }));
   } else card.append(stepper(money(get), 'for ' + give + ' Merit', W.n, max, step));
   if (w.id === 'usd') {
     W.for = W.for || '';
@@ -1103,6 +1106,67 @@ function goalPace(kid, need) {   // weeks to go at the pace she has saved over t
   all('swap').forEach(s => { if (s.kid === kid && s.to === 'save' && s.status === 'ok' && s.date >= since) sum += s.get; });
   return sum > 0 ? Math.ceil(need / (sum / 4)) : null;
 }
+// Interest on savings (Chris, Dec 17, 2026: option A, "I really like the idea of actually displaying interest"; no cap for now, revisit as it grows).
+// Every Sunday at 8 PM, what's locked in savings earns interestPct (2%). One record per girl per week, `int_<kid>_<Monday>`, so two phones
+// can't pay twice; any phone that opens afterwards writes it. Money she has asked to take out doesn't earn it.
+const INT_HOUR = '20:00';
+function savedAt(kid, t) {   // her savings at a moment: deposits, minus money asked or taken out, plus interest paid before then
+  let dep = 0, int = 0;
+  all('swap').forEach(s => { if (s.kid !== kid || s.at > t || s.status === 'no' || s.status === 'cancel') return; if (s.to === 'save' && s.status === 'ok') dep += s.get; if (s.from === 'save') dep -= s.give; });
+  all('interest').forEach(r => { if (r.kid === kid && r.at < t) int += r.cents; });
+  return { dep, int, total: dep + int };
+}
+function interestFor(base) { const st = settings(), cap = (st.interestCapDollars || 0) * 100, on = cap ? Math.min(base, cap) : base; return base > 0 ? Math.max(1, Math.round(on * st.interestPct / 100)) : 0; }
+function accrueInterest() {
+  if (PREVIEW || !(settings().interestPct > 0)) return;
+  KIDS.forEach(k => {
+    const first = all('swap').filter(s => s.kid === k.id && s.to === 'save' && s.status === 'ok').sort((a, c) => a.at - c.at)[0]; if (!first) return;
+    for (let wk = AZ.weekKey(AZ.dateKey(first.at)); ; wk = AZ.addDays(wk, 7)) {
+      const sun = AZ.addDays(wk, 6), t = AZ.at(sun, INT_HOUR); if (t > Date.now()) break;
+      const id = 'int_' + k.id + '_' + wk; if (DB.records[id]) continue;   // paid (or removed by a parent): never again
+      const base = savedAt(k.id, t).total, cents = interestFor(base); if (!cents) continue;
+      put({ id, type: 'interest', kid: k.id, week: wk, date: sun, at: t, base, rate: settings().interestPct, cents });
+    }
+  });
+}
+function nextInterest(kid) { const b = bank(kid); return { cents: interestFor(Math.max(0, b.saved)), day: AZ.weekday(AZ.today()) === 0 && AZ.nowMin() < 20 * 60 ? 'tonight' : 'this Sunday' }; }
+function interestCheer(kid) {   // a one-time cheer on Today the morning after interest lands
+  const r = all('interest').filter(x => x.kid === kid).sort((a, c) => c.at - a.at)[0]; if (!r || Date.now() - r.at > 3 * 864e5) return null;
+  const key = 'int_seen_' + r.id; if (Local.get(key)) return null;
+  return h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:var(--cash-bg);display:flex;align-items:center;justify-content:center;flex:none;font-size:22px', text: '🌱' }),
+    h('div', { style: 'flex:1' }, h('div', { style: 'font-weight:700', text: 'Your savings grew by ' + money(r.cents) + ' while you slept' }), h('div', { class: 'small muted', text: 'That’s ' + r.rate + '% interest on ' + money(r.base) + '. The more you lock in, the more it grows.' })),
+    h('button', { class: 'btn link', onclick: () => { Local.set(key, 1); render(); } }, 'Nice'));
+}
+function interestSooner(kid, g) {   // how many weeks sooner interest gets her to the goal, at the pace she has been saving
+  const since = AZ.addDays(AZ.weekKey(AZ.today()), -28); let sum = 0;
+  all('swap').forEach(s => { if (s.kid === kid && s.to === 'save' && s.status === 'ok' && s.date >= since) sum += s.get; });
+  const per = Math.max(100, Math.round(sum / 4)), pct = settings().interestPct / 100;
+  const weeks = withInt => { let bal = Math.max(0, bank(kid).saved), n = 0; while (bal < g.cents && n < 520) { bal += per + (withInt ? Math.round(bal * pct) : 0); n++; } return n; };
+  const a = weeks(false), b = weeks(true); return { per, sooner: a - b, weeks: b };
+}
+function savingsChart(kid) {   // savings at the end of each of the last 8 weeks: her deposits, with the interest on top
+  const wk0 = AZ.weekKey(AZ.today()), weeks = [];
+  for (let i = 7; i >= 0; i--) { const wk = AZ.addDays(wk0, -7 * i), t = i === 0 ? Date.now() : AZ.at(AZ.addDays(wk, 6), '23:59'); weeks.push(Object.assign({ wk }, savedAt(kid, t + 1))); }
+  const firstIdx = weeks.findIndex(w => w.total > 0); if (firstIdx < 0) return null;
+  const show = weeks.slice(Math.min(firstIdx, weeks.length - 4)), W = 340, H = 170, pad = { l: 40, r: 6, t: 18, b: 22 };
+  const max = Math.max(100, ...show.map(w => w.total)), top = Math.ceil(max * 1.1 / 200) * 200, y = v => pad.t + (H - pad.t - pad.b) * (1 - v / top), bw = (W - pad.l - pad.r) / show.length;
+  const svg = document.createElementNS(SVGNS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Savings by week: ' + show.map(w => AZ.pretty(w.wk) + ' ' + money(w.total) + ' (' + money(w.int) + ' interest)').join(', '));
+  const el = (n, a, txt, parent) => { const e = document.createElementNS(SVGNS, n); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; (parent || svg).appendChild(e); return e; };
+  [0, top / 2, top].forEach(v => { el('line', { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: '#E4E6EE', 'stroke-width': 1 }); el('text', { x: pad.l - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 10, fill: '#555B6B' }, '$' + Math.round(v / 100)); });
+  show.forEach((w, i) => {
+    const x = pad.l + i * bw + bw * 0.18, bwid = bw * 0.64, g = el('g', {});
+    const tt = document.createElementNS(SVGNS, 'title'); tt.textContent = (i === show.length - 1 ? 'Now' : 'Week of ' + AZ.pretty(w.wk)) + ': ' + money(w.total) + ' saved · ' + money(w.dep) + ' you put in + ' + money(w.int) + ' interest'; g.appendChild(tt);
+    el('rect', { x: x - 2, y: pad.t, width: bwid + 4, height: H - pad.t - pad.b, fill: 'transparent' }, null, g);   // a bigger hover target than the bar
+    if (w.dep > 0) el('rect', { x, y: y(w.dep), width: bwid, height: Math.max(0, y(0) - y(w.dep)), fill: '#1F7A55', rx: w.int > 0 ? 0 : 4 }, null, g);
+    if (w.int > 0) el('rect', { x, y: y(w.total), width: bwid, height: Math.max(2, y(w.dep) - y(w.total) - 2), fill: '#E3A21A', rx: 3 }, null, g);   // 2px gap between the two
+    el('text', { x: x + bwid / 2, y: H - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#555B6B' }, i === show.length - 1 ? 'Now' : AZ.pretty(w.wk).replace(/^\w+, /, ''));
+    if (i === show.length - 1 && w.total > 0) el('text', { x: x + bwid / 2, y: y(w.total) - 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#12161F' }, money(w.total));
+  });
+  const last = show[show.length - 1], key = (c, t) => h('span', { class: 'row', style: 'gap:6px' }, h('span', { style: 'width:12px;height:12px;border-radius:3px;background:' + c }), h('span', { text: t }));
+  return h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted', text: 'Your savings, week by week' }), svg,
+    h('div', { class: 'row small', style: 'gap:14px;flex-wrap:wrap' }, key('#1F7A55', 'You put in ' + money(last.dep)), key('#E3A21A', 'Interest earned ' + money(last.int))));
+}
 function goalCard(kid) {
   const g = get_goal(kid), b = bank(kid);
   const last = get('goal_' + kid), won = last && last.done && Date.now() - last.doneAt < 14 * 864e5;
@@ -1118,6 +1182,13 @@ function goalCard(kid) {
     h('div', { class: 'between small muted' }, ...GOAL_STEPS.map(p => h('span', { style: pct >= p ? 'color:var(--cash);font-weight:700' : '', text: (pct >= p ? '★ ' : '') + p + '%' }))),
     h('div', { style: 'font-weight:600', text: goalPraise(pct, g.title) }),
     h('div', { class: 'small muted', text: pct >= 100 ? 'Ask Mom or Dad to use your savings for it.' : money(need) + ' to go (' + Math.ceil(need * settings().meritPerDollar / 100) + ' Merit)' + (wks ? ' · about ' + plural(wks, 'week') + ' at the pace you’ve been saving' : '') }));
+  if (settings().interestPct > 0) {
+    const ni = nextInterest(kid);
+    card.appendChild(h('div', { style: 'background:var(--cash-bg);border-radius:12px;padding:10px 12px' }, h('b', { style: 'color:var(--cash);font-size:15px', text: '🌱 Your savings grow ' + settings().interestPct + '% every Sunday' }),
+h('div', { class: 'small', text: b.saved > 0 ? (ni.day === 'tonight' ? 'Tonight' : 'This Sunday') + ': +' + money(ni.cents) + ' interest. ' + (b.interest ? 'You’ve earned ' + money(b.interest) + ' so far.' : '') : 'Lock in your first dollar and it starts earning.' })));
+    if (pct < 100) { const w = interestSooner(kid, g); if (w.sooner > 0) card.appendChild(h('div', { class: 'small', text: 'If you lock in ' + money(w.per) + ' a week, interest gets you to ' + g.title + ' ' + plural(w.sooner, 'week') + ' sooner.' })); }
+    const ch = savingsChart(kid); if (ch) card.appendChild(ch);
+  }
   if (pct >= 100) card.appendChild(h('button', { class: 'btn big good', disabled: b.heldSaved > 0, onclick: () => askFromSavings(kid, g.cents, g.title) }, b.heldSaved ? 'Asked · waiting for Mom or Dad' : 'Use my savings for ' + g.title));
   else if (b.merit >= settings().meritPerDollar) card.appendChild(h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => { CTX.wd = { to: 'save', n: 1 }; render(); setTimeout(() => { const w = document.getElementById('withdraw'); if (w) w.scrollIntoView({ block: 'center' }); }, 0); } }, 'Add to savings'));
   if (b.saved > 0 && pct < 100) card.appendChild(h('button', { class: 'btn link', style: 'align-self:center', onclick: () => sheet('Take money out early?', (body, close) => {
@@ -1845,7 +1916,7 @@ PARENT_VIEWS.settings = function (app) {
   // rates
   const st = settings();
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Rates' }),
-    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for 30 min of screen', 'meritPer30', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
+    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for 30 min of screen', 'meritPer30', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Savings interest (% each Sunday)', 'interestPct', st), rateRow('Interest only on the first $ (0 = no cap)', 'interestCapDollars', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
     h('label', { class: 'f' }, 'Tutor’s name (kept in your private family data)', h('input', { class: 'f', value: st.tutorName || '', placeholder: 'First name', onchange: e => { const cur = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { tutorName: e.target.value.trim() }) })); toast('Saved'); } })),
     h('div', { class: 'small muted', text: 'Cash isn’t capped. Rates apply from now on.' })));
   // sync
@@ -1901,7 +1972,7 @@ function parentGate(onOk) {
   });
 }
 
-const ACTIVITY = ['inst', 'kudos', 'tutor', 'swap', 'screen', 'payout', 'pitch', 'goal', 'adjust', 'school'];
+const ACTIVITY = ['inst', 'kudos', 'tutor', 'swap', 'screen', 'payout', 'pitch', 'goal', 'adjust', 'school', 'interest'];
 // Locking (Chris, Dec 17, 2026: "after a point we should not be able to delete activity"): once a parent taps the lock,
 // Clear all activity is gone for good on every phone. The lock is a synced record that no screen can remove.
 function locked() { return get('locked'); }
@@ -1972,6 +2043,7 @@ async function boot() {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
     if (Sync.on()) { await Sync.pull(); if (!isParent(id)) { applyAuto(id); heartbeat(id); } }
+    accrueInterest();
     render();
   }
 }
@@ -1983,6 +2055,7 @@ document.addEventListener('visibilitychange', async () => {
   const id = me(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
   if (await Sync.pull()) { if (!isParent(id)) applyAuto(id); }
+  accrueInterest();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();
 });
