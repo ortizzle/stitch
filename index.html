@@ -195,7 +195,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v16 · saves even when phone storage is full';
+const APP_VERSION = 'v17 · clearer Routines, reads the new Wonder Jar';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -631,7 +631,8 @@ async function readBridges(kid) {
   } catch (e) { BRIDGE.note = null; }
   const pack = await packRecords(), pk = {};
   if (pack && pack.records) { BRIDGE.has.pack = true; for (const id in pack.records) { const r = pack.records[id]; if (r && !r.deleted && r.type === 'workout' && r.member === kid && r.date) pk[r.date] = (pk[r.date] || 0) + (r.min || 0); } }
-  const jar = readJSON('wonderjar_data'), jr = {};
+  const jarL = readJSON('wonderjar_data'), jarI = await readIDB('wonderjar_db'), jr = {};   // Wonder Jar keeps a copy in IndexedDB too since Dec 17, 2026
+  const jar = jarL || jarI ? { records: Object.assign({}, (jarI && jarI.records) || {}, (jarL && jarL.records) || {}) } : null;
   if (jar && jar.records) BRIDGE.has.jar = true;
   if (jar && jar.records) for (const id in jar.records) { const r = jar.records[id]; if (r && !r.deleted && r.type === 'entry' && r.kidId === kid && r.date) jr[r.date] = true; }
   Object.assign(BRIDGE, { at: Date.now(), study: st, reading: rd, pack: pk, jar: jr });
@@ -1379,17 +1380,45 @@ function tutorCard(kid, date) {
   };
   draw(); return card;
 }
+// Routines, by who does them (Chris, Dec 17, 2026: "both girls' tasks, then each girl's in a separate section … easier to read")
 PARENT_VIEWS.library = function (app) {
   app.appendChild(h('div', { class: 'between', style: 'margin-bottom:12px' }, h('h1', { text: 'Routines' }), h('button', { class: 'btn', onclick: () => editTask(null) }, '+ Add')));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
-  const ts = all('task').sort((a, b) => (a.order || 0) - (b.order || 0));
-  [['Every day and weekdays', ts.filter(t => !t.weekly)], ['Weekly', ts.filter(t => t.weekly)]].forEach(([label, list]) => {
-    col.appendChild(h('div', { class: 'eyebrow', text: label }));
-    const l = h('div', { class: 'list' });
-    list.forEach(t => l.appendChild(h('button', { class: 'item', style: t.active === false ? 'opacity:.5' : '', onclick: () => editTask(t) }, h('span', { class: 't' }, h('b', { text: t.title }), h('span', { text: [t.kids.map(k => person(k).name).join(' & '), t.weekly ? 'starts ' + dayShort(t.startDay) + ', due ' + dayShort(t.dueDay) : daysLabel(t.days) + ' · ' + slotOf(t.slot).label, t.by ? 'by ' + AZ.hm12(t.by) : '', t.auto ? 'checks itself' : '', t.signoff ? 'needs sign-off' : '', t.active === false ? 'paused' : ''].filter(Boolean).join(' · ') })), h('span', { class: 'amt', text: '+' + t.merit }))));
-    col.appendChild(l);
+  const ts = all('task').sort((a, b) => (a.order || 0) - (b.order || 0)), live = ts.filter(t => t.active !== false), paused = ts.filter(t => t.active === false);
+  // what a usual day is worth to each girl, so the balance between them is easy to see
+  const wd = AZ.weekday(AZ.today());
+  col.appendChild(h('div', { class: 'tiles', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' }, KIDS.map(k => {
+    const mine = live.filter(t => t.kids.includes(k.id)), daily = mine.filter(t => !t.weekly), today = daily.filter(t => t.days.includes(wd));
+    return h('div', { class: 'tile', style: 'border-top:6px solid ' + kidColor(k.id) }, h('b', null, swatch(k.id), k.name), h('div', { class: 'v', text: plural(mine.length, 'routine') }),
+      h('div', { class: 'small muted', text: 'Today up to +' + today.reduce((s, t) => s + (t.merit || 0), 0) + ' · weekly +' + mine.filter(t => t.weekly).reduce((s, t) => s + (t.merit || 0), 0) }));
+  })));
+  const both = live.filter(t => KIDS.every(k => t.kids.includes(k.id)));
+  const sections = [{ title: 'Both girls', list: both, color: null }].concat(KIDS.map(k => ({ title: k.name + ' only', list: live.filter(t => t.kids.length === 1 && t.kids[0] === k.id), color: kidColor(k.id), kid: k.id })));
+  sections.forEach(sec => {
+    if (!sec.list.length) return;
+    col.appendChild(h('div', { class: 'eyebrow', style: 'font-size:13px;padding-top:12px' }, sec.kid ? swatch(sec.kid) : h('span', { 'aria-hidden': 'true', style: 'display:inline-flex;margin-right:6px' }, KIDS.map(k => h('span', { style: 'width:10px;height:10px;border-radius:50%;margin-right:2px;background:' + kidColor(k.id) }))), sec.title + ' · ' + sec.list.length));
+    const card = h('div', { class: 'list', style: 'border-left:6px solid ' + (sec.color || 'var(--ac)') });
+    const groups = SLOTS.map(sl => ({ label: sl.label, list: sec.list.filter(t => !t.weekly && (t.slot || 'anytime') === sl.id) })).concat([{ label: 'Weekly', list: sec.list.filter(t => t.weekly) }]);
+    groups.forEach(g => { if (!g.list.length) return;
+      card.appendChild(h('div', { class: 'small', style: 'padding:8px 14px 2px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:11px', text: g.label }));
+      g.list.forEach(t => card.appendChild(routineRow(t))); });
+    col.appendChild(card);
   });
+  if (paused.length) {
+    col.appendChild(h('button', { class: 'btn ghost', onclick: () => { LIB_PAUSED = !LIB_PAUSED; render(); } }, (LIB_PAUSED ? 'Hide' : 'Show') + ' ' + plural(paused.length, 'paused routine')));
+    if (LIB_PAUSED) { const l = h('div', { class: 'list', style: 'opacity:.6' }); paused.forEach(t => l.appendChild(routineRow(t))); col.appendChild(l); }
+  }
 };
+let LIB_PAUSED = false;
+function routineRow(t) {   // one line: the name, then only what differs from a plain every-day task
+  const meta = [];
+  if (t.weekly) meta.push('shows ' + dayShort(t.startDay) + ', full Merit through ' + dayShort(t.dueDay));
+  else if (daysLabel(t.days) !== 'Every day') meta.push(daysLabel(t.days));
+  if (t.by) meta.push('by ' + AZ.hm12(t.by) + ' for +' + settings().ontime);
+  if (t.auto) meta.push('checks itself' + (t.target ? ' · ' + KIDS.filter(k => t.kids.includes(k.id) && t.target[k.id]).map(k => k.name + ' ' + t.target[k.id] + ' min').join(', ') : ''));
+  if (t.signoff) meta.push('needs sign-off');
+  return h('button', { class: 'item', style: 'min-height:48px', onclick: () => editTask(t) }, h('span', { class: 't' }, h('b', { text: t.title }), meta.length ? h('span', { text: meta.join(' · ') }) : null), h('span', { class: 'amt', text: '+' + t.merit }));
+}
 const DAYS3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function dayShort(d) { return DAYS3[d]; }
 function daysLabel(ds) { const s = ds.slice().sort().join(); if (s === '0,1,2,3,4,5,6') return 'Every day'; if (s === '1,2,3,4,5') return 'Weekdays'; if (s === '0,6') return 'Weekends'; return ds.map(dayShort).join(', '); }

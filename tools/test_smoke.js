@@ -256,6 +256,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('.item:has-text("Howler Pack updated")'); await p.waitForTimeout(150);
   ok(await p.locator('.modal-box >> text=Log it in the Howler Pack').count() === 1 && await p.locator('.modal-box button:has-text("I moved, but it’s not in the Pack")').count() === 1, 'the Pack task opens a sheet: log it, or say she moved');
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  // Routines: both girls first, then each girl's own
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('library'); }); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => { const e = [...document.querySelectorAll('.eyebrow')].map(x => x.textContent); const i = e.findIndex(x => /Both girls/.test(x)), s = e.findIndex(x => /Sedona only/.test(x)), r = e.findIndex(x => /River only/.test(x)); return i >= 0 && s > i && r > s; }), 'Routines: Both girls, then Sedona only, then River only');
+  ok(await p.evaluate(() => { const s = [...document.querySelectorAll('.eyebrow')].find(x => /Sedona only/.test(x.textContent)); return s && s.nextElementSibling.textContent.includes('Feed the dogs breakfast') && !s.nextElementSibling.textContent.includes('Feed Sunny'); }), 'Sedona only holds her own routines and not River\'s');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
