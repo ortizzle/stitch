@@ -270,6 +270,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     const r0 = routineFor(t, 'river', d); finishTask(r0); del(id);                     // done, then Undo
     const before = bank('river').merit; finishTask(routineFor(t, 'river', d));          // tap it again
     const r = get(id); return !!r && isDone(r) && isDone(routineFor(t, 'river', d)) && bank('river').merit > before; }) === true, 'a task tapped again after an Undo stays done and pays');
+  ok(await p.evaluate(async () => { Local.set('me', 'river'); go('today'); const d = AZ.today(); const t = tasks().find(x => /Feed Sunny/.test(x.title)); const id = 'd_' + t.id.replace(/^task_/, '') + '_river_' + d; delete DB.records[id];
+    quickDone(routineFor(t, 'river', d)); await new Promise(r => setTimeout(r, 50)); const btn = [...document.querySelectorAll('.toast button')].find(b => /Undo/.test(b.textContent)); if (!btn) return 'no undo'; btn.click();
+    const r = DB.records[id]; return !!r && !r.deleted && r.status === 'open' && !isDone(routineFor(t, 'river', d)); }) === true, 'Undo on the toast puts the task back to open, not deleted');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

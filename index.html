@@ -195,7 +195,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v19 · ticks after an Undo stick';
+const APP_VERSION = 'v19 · Undo puts a task back to open';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -899,7 +899,7 @@ function tapItem(r, kid) {
 function quickDone(r) {
   const before = DB.records[r.id] ? Object.assign({}, DB.records[r.id]) : null;
   const x = finishTask(r); confetti(); SKIP.delete(r.id); render();
-  toast(r.title + ' · ' + fmtPay(x, x.earned), { label: 'Undo', run: () => { if (before) put(before); else del(r.id); render(); } });
+  toast(r.title + ' · ' + fmtPay(x, x.earned), { label: 'Undo', run: () => { if (before && !before.deleted) put(before); else undoTask(x); render(); } });   // Undo puts it back to open, never deletes it: she can still do it, ask to skip, or leave it for later (Chris, Dec 17, 2026)
 }
 KID_VIEWS.task = function (app) {
   const kid = me(); let r = DB.records[CTX.id];

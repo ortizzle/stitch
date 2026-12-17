@@ -122,3 +122,4 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 ## v19 (Dec 17, 2026)
 
 - **A tick after an Undo sticks** (Chris: River's Feed Sunny gave the toast but no points and stayed on the list). Undo on a routine she had never touched deletes that day's record (a tombstone), and `patch()` copied the tombstone's `deleted: true` onto every later write, so each tap saved a done record nobody could see. `patch()` now starts fresh from `{ id, type }` when the record is a tombstone. A parent's Clear all activity left the same trap for that day.
+- **Undo goes back to open** (Chris: “an undo should go back to open. The kid can select to skip or do later instead”). The toast's Undo restores the record as it was (e.g. started) or, for a task she hadn't touched, saves it as `open` via `undoTask`; it never deletes. Skipping and leaving it for later stay her separate choices.
