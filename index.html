@@ -195,7 +195,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v15 · workouts others logged count';
+const APP_VERSION = 'v16 · saves even when phone storage is full';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -242,11 +242,49 @@ const AZ = {
 const toMin = hhmm => { const [a, b] = hhmm.split(':').map(Number); return a * 60 + b; };
 
 // ───────────────────────── storage
+// Storage (Chris, Dec 17, 2026: Sedona's ticks showed "+5" but came back undone). Every family app on
+// ortizzle.github.io shares one ~5 MB localStorage, and on her phone it was full, so nothing saved. Stitch's
+// records now live in IndexedDB (`stitch_db`, store `kv`); small settings stay in localStorage, and any setting
+// localStorage refuses is kept in IndexedDB too (`KV.mem`), so a full localStorage can't lose the sync keys.
+const KV = {
+  db: null, mem: {}, ok: false, failed: false,
+  open() {
+    return new Promise(res => {
+      let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+      setTimeout(() => fin(null), 3000);   // a hung open never blocks the app (Ad Astra's lesson)
+      try { const rq = indexedDB.open('stitch_db', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv'); rq.onsuccess = () => fin(rq.result); rq.onerror = () => fin(null); rq.onblocked = () => fin(null); } catch (e) { fin(null); }
+    });
+  },
+  async load() {   // resolves true only when IndexedDB answered; a failed read is never treated as an empty store
+    this.db = await this.open(); if (!this.db) return false;
+    return new Promise(res => {
+      let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+      setTimeout(() => fin(false), 3000);
+      try { const tx = this.db.transaction('kv', 'readonly'), st = tx.objectStore('kv'), out = {}; const cur = st.openCursor();
+        cur.onsuccess = () => { const c = cur.result; if (c) { out[c.key] = c.value; c.continue(); } else { this.mem = out; this.ok = true; fin(true); } };
+        cur.onerror = () => fin(false); } catch (e) { fin(false); }
+    });
+  },
+  put(key, value) { this.mem[key] = value; if (!this.ok) return; try { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(value, key); tx.onerror = () => { this.failed = true; }; } catch (e) { this.failed = true; } },
+  del(key) { delete this.mem[key]; if (!this.ok) return; try { this.db.transaction('kv', 'readwrite').objectStore('kv').delete(key); } catch (e) { } },
+};
 const Store = {
-  ns: 'stitch_',
-  get(key, fallback = null) { try { const raw = localStorage.getItem(this.ns + key); return raw === null ? fallback : JSON.parse(raw); } catch (e) { return fallback; } },
-  set(key, value) { try { localStorage.setItem(this.ns + key, JSON.stringify(value)); return true; } catch (e) { return false; } },
-  remove(key) { try { localStorage.removeItem(this.ns + key); } catch (e) { } },
+  ns: 'stitch_', failed: false,
+  get(key, fallback = null) {
+    try { const raw = localStorage.getItem(this.ns + key); if (raw !== null) return JSON.parse(raw); } catch (e) { }
+    return key in KV.mem ? KV.mem[key] : fallback;
+  },
+  set(key, value) {
+    try { localStorage.setItem(this.ns + key, JSON.stringify(value)); if (key in KV.mem) KV.del(key); return true; }
+    catch (e) { KV.put(key, value); if (!KV.ok) this.failed = true; return KV.ok; }   // localStorage is full: keep it in IndexedDB
+  },
+  remove(key) { try { localStorage.removeItem(this.ns + key); } catch (e) { } KV.del(key); },
+};
+// The records: IndexedDB when it's there (writes coalesced), else localStorage as before
+const Data = {
+  timer: null,
+  save(db) { if (KV.ok) { KV.put('data', db); try { localStorage.removeItem('stitch_data'); } catch (e) { } return true; } return Store.set('data', db); },
+  flush(db) { if (KV.ok) { clearTimeout(this.timer); KV.put('data', db); } },
 };
 let PREVIEW = false, PREVIEW_DAY = '', PREVIEW_MIN = 0;
 const PREVIEW_MEM = {};
@@ -255,10 +293,19 @@ const Local = {   // per-phone state that sample mode must not touch
   set(k, v) { if (PREVIEW) PREVIEW_MEM[k] = v; else Store.set(k, v); },
 };
 
-let DB = Store.get('data', null) || { records: {} };
-if (!DB.records) DB = { records: {} };
+let DB = { records: {} };
+async function loadDB() {   // before anything else: IndexedDB first, then the old localStorage copy, merged once
+  const ok = await KV.load();
+  const legacy = (() => { try { const raw = localStorage.getItem('stitch_data'); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } })();
+  const idb = ok && KV.mem.data && KV.mem.data.records ? KV.mem.data : null;
+  if (idb && legacy && legacy.records) DB = Sync.merge(idb, legacy);
+  else DB = idb || (legacy && legacy.records ? legacy : { records: {} });
+  if (ok && (legacy || !idb)) { KV.put('data', DB); try { localStorage.removeItem('stitch_data'); } catch (e) { } }   // moved: frees the shared space
+}
+window.addEventListener('pagehide', () => Data.flush(DB));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Data.flush(DB); });
 let _ver = 0;
-function changed() { _ver++; if (!PREVIEW) { Store.set('data', DB); Store.set('dirty', 1); Sync.soon(); } }
+function changed() { _ver++; if (!PREVIEW) { if (!Data.save(DB)) Store.failed = true; Store.set('dirty', 1); Sync.soon(); } }
 let _lastStamp = 0;
 function stamp() { const t = Math.max(Date.now(), _lastStamp + 1); _lastStamp = t; return t; }
 function put(rec) { DB.records[rec.id] = Object.assign({}, rec, { updatedAt: stamp() }); changed(); return DB.records[rec.id]; }
@@ -301,7 +348,7 @@ const Sync = {
         headers: Object.assign({ 'Content-Type': 'application/json' }, this.headers()),
         body: JSON.stringify({ files: { [this.filename]: { content: JSON.stringify(merged) } } }) });
       if (!res.ok) throw new Error('HTTP_' + res.status);
-      DB = this.merge(DB, merged); Store.set('data', DB); _ver++;
+      DB = this.merge(DB, merged); Data.save(DB); _ver++;
       if (!this.again) Store.set('dirty', 0);
       Store.set('last_sync_ok', Date.now()); this.set('ok');
     } catch (e) { this.set('error'); Store.set('last_sync_err', String(e.message || e)); }
@@ -311,7 +358,7 @@ const Sync = {
     if (!this.on() || this.busy) return false;
     this.busy = true; this.set('busy');
     try {
-      const before = _ver; DB = this.merge(DB, await this.pullRemote()); Store.set('data', DB); _ver++;
+      const before = _ver; DB = this.merge(DB, await this.pullRemote()); Data.save(DB); _ver++;
       Store.set('last_sync_ok', Date.now()); this.set('ok');
       if (Store.get('dirty', 0)) setTimeout(() => this.soon(), 0);
       return before !== _ver;
@@ -676,6 +723,7 @@ function coin(size) { const s = document.createElementNS(SVGNS, 'svg'); s.setAtt
 
 function render() {
   const app = clear(document.getElementById('app'));
+  if (Store.failed && !PREVIEW) app.appendChild(h('div', { class: 'card', style: 'background:#FDECEC;border:1.5px solid var(--bad);margin-bottom:12px' }, h('b', { text: 'This phone couldn’t save' }), h('div', { class: 'small', text: 'Its storage is full, so what you tick may not stick. Ask Mom or Dad: freeing space on the phone, or removing and re-adding Stitch, usually fixes it.' })));
   const pm = parentMode();
   document.body.classList.toggle('kidmode', !pm);
   document.body.dataset.theme = themeOf(me() || 'chris');
@@ -1672,7 +1720,7 @@ function enterPreview() {
   BRIDGE.study = { [day]: 22 }; BRIDGE.reading = { [day]: 8 }; BRIDGE.pack = {}; BRIDGE.at = 0;
   _ver++; go(parentMode() ? 'family' : 'today');
 }
-function exitPreview() { PREVIEW = false; DB = REAL_DB || Store.get('data', { records: {} }); REAL_DB = null; BRIDGE.at = 0; _ver++; boot(); }
+function exitPreview() { PREVIEW = false; DB = REAL_DB || (KV.mem.data && KV.mem.data.records ? KV.mem.data : { records: {} }); REAL_DB = null; BRIDGE.at = 0; _ver++; boot(); }
 
 // ───────────────────────── boot
 function ownerPicker() {
@@ -1690,7 +1738,9 @@ function housekeeping() {   // photos are only for the nightly check: drop them 
   const cutoff = Date.now() - 14 * 86400000;
   all('inst').forEach(r => { if (r.photoData && r.finishedAt && r.finishedAt < cutoff) { const x = Object.assign({}, r); delete x.photoData; put(x); } });
 }
+let BOOTED = false;
 async function boot() {
+  if (!BOOTED) { BOOTED = true; await loadDB(); }
   readJoin();
   if (!PREVIEW) { seedLibrary(); syncColors(); }
   const id = me();

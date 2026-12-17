@@ -10,7 +10,8 @@ The Ortiz family's task, Extras and Merit-bank app. Parents (Chris, Kat) send an
 - **`sw.js`**: network-first for `/stitch/` only, so a reopen picks up a new version; it never touches the Gist API or the other family apps. Bump `SHELL` when the cached file list changes, and `APP_VERSION` with notable releases.
 - **DOM**: build with `h()`, events with `addEventListener`. No `innerHTML`, no inline `onclick`, no `alert`/`confirm`/`prompt` (use `sheet`, `confirmSheet`, `toast`).
 - **Dates**: always `AZ` (America/Phoenix). `AZ.addDays` uses `toISOString` on a UTC-midnight date: pure calendar arithmetic, safe. Never derive "today" from it. Weeks run **Mon–Sun** (`AZ.weekKey`), like the Howler Pack.
-- **Tests**: `node tools/test_smoke.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
+- **Storage**: records live in **IndexedDB** (`stitch_db`, store `kv`, key `data`) since v16; see v16 below. Don't move them back to localStorage.
+- **Tests**: `node tools/test_smoke.js <port>` and `node tools/test_storage.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
 
 ## Data (one private Gist file, `stitch.json`, `{ records }`)
 
@@ -102,3 +103,9 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 
 - **Workouts someone else logged count** (Chris: Sedona moved, family logged it, but Stitch sent her into the Pack). `packRecords()` merges the phone's `pack_data` with a read-only GET of the Howler Pack's family Gist (`pack_gist_id` / `pack_gist_token`, JSON strings in localStorage, file `howler-pack.json`), at most every 3 minutes (`PACK_REMOTE`), newest `updatedAt` wins; offline or refused, the phone's copy still counts. Like Fuel, Stitch never writes to it. **Don't rename those keys in the Pack without updating Stitch.**
 - **Tapping an app task opens its sheet** instead of jumping into the app: the deep link, plus **I moved, but it's not in the Pack** / **I did it without the app** (counts once a parent confirms) and the pass/skip link. Parents can still **Mark done for her** from Tonight's Still to do.
+
+## v16 (Dec 17, 2026)
+
+- **Saves even when the phone's storage is full** (Chris: Sedona tapped Brush your teeth, got “+5”, could do it again and again, and nothing reached the parents). Every family app on ortizzle.github.io shares one ~5 MB localStorage (Ad Astra moved out in Oct 2026 because it filled up). When it's full, Stitch's writes failed silently: the tap looked done until the app reopened, and if it was full when she joined, the sync keys didn't save either, so nothing synced. Reproduced in `tools/test_storage.js`.
+- `KV` is an IndexedDB key–value store; `loadDB()` (first thing in `boot`) reads it, merges any old `stitch_data` from localStorage once and removes it (freeing the shared space). `Data.save` writes immediately on every change (no debounce: a kid who taps and closes must not lose it). `Store.set` falls back to IndexedDB when localStorage refuses, and `Store.get` reads it, so sync keys survive a full localStorage. Opening or reading IndexedDB gives up after 3 s and falls back to localStorage; a failed read is never written back as an empty store. If nothing can save, a red card says so (`Store.failed`).
+- After updating, a phone whose sync keys were lost needs the join link again: Tonight's “No word from her phone yet” line shows which.
