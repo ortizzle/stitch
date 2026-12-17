@@ -195,7 +195,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v18 · reads the Pack’s new storage';
+const APP_VERSION = 'v19 · ticks after an Undo stick';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -309,7 +309,7 @@ function changed() { _ver++; if (!PREVIEW) { if (!Data.save(DB)) Store.failed = 
 let _lastStamp = 0;
 function stamp() { const t = Math.max(Date.now(), _lastStamp + 1); _lastStamp = t; return t; }
 function put(rec) { DB.records[rec.id] = Object.assign({}, rec, { updatedAt: stamp() }); changed(); return DB.records[rec.id]; }
-function patch(id, fields) { const cur = DB.records[id] || { id }; return put(Object.assign({}, cur, fields)); }
+function patch(id, fields) { const raw = DB.records[id], cur = !raw ? { id } : raw.deleted ? { id, type: raw.type } : raw; return put(Object.assign({}, cur, fields)); }   // writing over a tombstone brings the record back (an Undo used to make later taps vanish: Dec 17, 2026)
 function del(id) { const cur = DB.records[id]; if (!cur) return; DB.records[id] = { id, type: cur.type, deleted: true, updatedAt: stamp() }; changed(); }
 function get(id) { const r = DB.records[id]; return r && !r.deleted ? r : null; }
 function all(type) { const out = []; for (const id in DB.records) { const r = DB.records[id]; if (r.type === type && !r.deleted) out.push(r); } return out; }

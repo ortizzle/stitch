@@ -264,6 +264,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(async () => { const d = AZ.today(); localStorage.removeItem('pack_data'); localStorage.removeItem('pack_gist_id'); localStorage.removeItem('pack_gist_token');
     await new Promise(res => { const rq = indexedDB.open('pack_db', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv'); rq.onsuccess = () => { const tx = rq.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put({ records: { w_idb: { id: 'w_idb', type: 'workout', member: 'sedona', date: d, act: 'walk', min: 25, updatedAt: Date.now() } } }, 'data'); tx.oncomplete = () => { rq.result.close(); res(); }; }; });
     PACK_REMOTE = { at: 0, recs: null }; await readBridges('sedona'); return BRIDGE.pack[d] === 25; }), 'a workout only in the Pack’s IndexedDB counts for her Pack task');
+  // a tap after an Undo sticks (the Undo tombstoned the day's record; patch used to keep it deleted)
+  ok(await p.evaluate(() => { Local.set('me', 'river'); PARENT_UNLOCKED = false; const d = AZ.today(); const t = tasks().find(x => /Feed Sunny/.test(x.title)); if (!t) return 'no task';
+    const id = 'd_' + t.id.replace(/^task_/, '') + '_river_' + d; delete DB.records[id];
+    const r0 = routineFor(t, 'river', d); finishTask(r0); del(id);                     // done, then Undo
+    const before = bank('river').merit; finishTask(routineFor(t, 'river', d));          // tap it again
+    const r = get(id); return !!r && isDone(r) && isDone(routineFor(t, 'river', d)) && bank('river').merit > before; }) === true, 'a task tapped again after an Undo stays done and pays');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
