@@ -11,7 +11,7 @@ The Ortiz family's task, Extras and Merit-bank app. Parents (Chris, Kat) send an
 - **DOM**: build with `h()`, events with `addEventListener`. No `innerHTML`, no inline `onclick`, no `alert`/`confirm`/`prompt` (use `sheet`, `confirmSheet`, `toast`).
 - **Dates**: always `AZ` (America/Phoenix). `AZ.addDays` uses `toISOString` on a UTC-midnight date: pure calendar arithmetic, safe. Never derive "today" from it. Weeks run **Mon–Sun** (`AZ.weekKey`), like the Howler Pack.
 - **Storage**: records live in **IndexedDB** (`stitch_db`, store `kv`, key `data`) since v16; see v16 below. Don't move them back to localStorage.
-- **Tests**: `node tools/test_smoke.js <port>`, `node tools/test_storage.js <port>` and `node tools/test_urgency.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
+- **Tests**: `node tools/test_smoke.js <port>`, `node tools/test_storage.js <port>`, `node tools/test_urgency.js <port>` and `node tools/test_swap.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
 
 ## Data (one private Gist file, `stitch.json`, `{ records }`)
 
@@ -23,7 +23,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `inst` | a task on a kid's list. Routine copies are **virtual** until touched, with deterministic ids `d_<task>_<kid>_<date>` / `w_<task>_<kid>_<cycleStart>`, so two phones can't mint two. Sent tasks and Extras are stored (`kind:'extra'`, `kid`, or `kids` for "first to take it" until `claimedBy`). Fields: `pay` (`merit`/`usd`; amounts in points or **cents**), `merit` (the amount), `steps` `[{at, amt}]`, `owed`, `est`, `photo` (required), `note`, `boost`, `sent`/`from`, `status` (`open`/`started`/`done`/`verified`/`rejected`/`excused`/`skipask`/`passed`/`dropped`), `startedAt`, `lockedAmt`, `lockUntil`, `finishedAt`, `took` (min), `earned`, `signoff`/`signed`, `photoData` (dropped after 14 days) |
 | `kudos` | "Caught being…": parents only; `traits` (several allowed), `trait` (the joined words), `amt` = the kudos rate × how many traits |
 | `tutor` | `tutor_<kid>_<date>`: work / effort / respect + note, logged by a parent; `work:'yes'` signs off that day's homework; `bonus` = `tutorPts()` (respect great +15 / OK +5, effort strong +10 / OK +5, so up to +25) |
-| `swap` | Merit → `usd` (cents) or `screen` (minutes) |
+| `swap` | `from` / `to` (`merit` / `usd` cents / `screen` minutes), `give`, `get` (v21). Older records are Merit → `to` with `merit` and `qty`; `swapOf()` reads both |
 | `screen` | a weekend screen-time booking: `day`, `start`, `mins`, `status` `asked`/`ok`/`no` |
 | `payout` | cash handed over (Stitch only keeps track; it never moves money) |
 | `pitch` | a job a kid proposes with her price; parents approve, counter (`counterCents`, `counterNote`) or decline; approval creates an Extra `x_<pitch>` |
@@ -127,3 +127,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 ## v20 (Dec 17, 2026)
 
 - **Late and due-soon tasks stand out on Tonight's check** (Chris: “shaded or signified… for quick spotting… chat with the girls about outstanding items”). `deadlineAt(r)`: the `by` time, else the last step of an Extra, else the end of its slot (Morning 9:00, After school 6:00, Evening 9:30, Anytime 11:59), else the weekly due day's end. `urgency(r)` is `late` past it (or carried from an earlier day), `soon` within `SOON_MIN` (60 min), never for skip requests. Still to do rows get a red or amber tint with an edge and a **LATE** / **DUE SOON** flag before the title, and each girl's header adds “· N late”. **Late first, then due soon** (Chris: “move timely requirements to the top”): Tonight's Still to do sorts by urgency before slot, and her own Today has a **Do these first** group (tagged, late before due soon) above the time-of-day groups, which no longer repeat those tasks; Next up says “late · was due …” or “due soon”. A weekly task is only late after its due day. Test: `tools/test_urgency.js` (clock pinned to 5:47 PM).
+
+## v21 (Dec 17, 2026)
+
+- **Swap any way, and back** (Chris: “how many points do you want to convert and then what happens if they want to shift those funds back to screen time”). The Bank's **Swap** card (`swapCard`): From and To chips (each with her balance), a − / + stepper, what she gives and gets, **All of it**, and her balances after, before she taps Swap. Merit is the hub at the parents' rates: a step is 30 min when screen time is involved (`meritPer30` Merit, or `meritPer30 / meritPerDollar` dollars, $3 by default), else $1 (`meritPerDollar` Merit). Every direction works at the same rate with no fee, so changing her mind costs nothing. Only unbooked screen time and money not yet paid out can move (`swapMax`). The ledger shows both sides; the report's Swapped line reads “30 min → 150 Merit”.

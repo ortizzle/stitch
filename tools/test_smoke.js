@@ -42,7 +42,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.locator('text=Gone').count() === 0 && await p.locator('text=Owed one').count() > 0, 'expired extra hides, owed one stays');
   // swap and delete-with-tombstone
   await p.evaluate(() => { for (let i = 0; i < 3; i++) put({ id: 'k' + i, type: 'kudos', kid: 'river', by: 'kat', trait: 'kind', amt: 60, date: AZ.today(), at: Date.now() }); go('bank'); });
-  await p.click('button:has-text("30 min screen")'); await p.waitForTimeout(200);
+  await p.click('#swap button.btn.big'); await p.waitForTimeout(200);   // the Swap card starts on Merit → 30 min screen time
   ok(await p.evaluate(() => bank('river').screen) === 30, 'swap Merit for 30 min screen time');
   await p.evaluate(() => { del('k0'); }); await p.reload(); await p.waitForTimeout(300);
   ok(await p.evaluate(() => DB.records.k0.deleted === true && !get('k0')), 'delete is a tombstone and stays deleted after reload');
