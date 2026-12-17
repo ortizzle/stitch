@@ -179,7 +179,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v11 · lock activity';
+const APP_VERSION = 'v12 · pass on Extras, ask to skip';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -414,7 +414,7 @@ function listFor(kid, date) {
   const out = [], seen = new Set();
   tasks().forEach(t => { const r = routineFor(t, kid, date); if (r) { out.push(r); seen.add(r.id); } });
   all('inst').forEach(r => {
-    if (seen.has(r.id) || r.kind === 'routine' || r.kind === 'weekly' || !forKid(r, kid)) return;
+    if (seen.has(r.id) || r.kind === 'routine' || r.kind === 'weekly' || !forKid(r, kid) || gone(r)) return;
     if (r.date === date) { out.push(r); return; }
     if (r.date < date && !isDone(r) && r.status !== 'rejected' && !excused(r) && !expired(r, date)) out.push(Object.assign({ carried: true }, r));
     else if (r.date < date && isDone(r) && r.finishedAt && AZ.dateKey(r.finishedAt) === date) out.push(r);
@@ -441,6 +441,29 @@ function payKind(r) { return r.pay === 'usd' ? 'usd' : 'merit'; }
 function fmtPay(r, amt) { return payKind(r) === 'usd' ? money(amt) : '+' + amt; }
 function counts(r) { return isDone(r) && !(r.signoff && !r.signed) && !(r.claimed && !r.verified); }   // "I did it without the app" waits for a parent
 function excused(r) { return r.status === 'excused'; }
+function gone(r) { return r.status === 'passed' || r.status === 'dropped'; }   // she passed on it (it went back to the parents) or a parent dropped it
+// Passing (Chris, Dec 17, 2026): a girl may pass on an Extra (it goes back to the parents) or ask to skip a routine (counts only if a parent says yes). Owed tasks can't be passed.
+function canPass(r) { return r.kind === 'extra' && !r.owed && !isDone(r) && r.status !== 'started'; }
+function canAskSkip(r) { return (r.kind === 'routine' || r.kind === 'weekly') && !isDone(r) && !excused(r) && r.status !== 'skipask'; }
+function passSheet(r, kid) {
+  const skip = !canPass(r);
+  sheet(skip ? 'Ask to skip: ' + r.title : 'Pass on: ' + r.title, (b, close) => {
+    const why = h('input', { class: 'f', placeholder: skip ? 'I have a sore wrist today' : 'I have a big test to study for' });
+    b.append(h('p', { class: 'muted', style: 'margin:0', text: skip ? 'Mom or Dad will see your reason tonight. If they say yes, it’s excused and doesn’t count against you. Until then it stays on your list.' : 'It goes back to Mom and Dad. You won’t earn anything for it, and that’s okay.' }), h('label', { class: 'f' }, skip ? 'Why? (they’ll see this)' : 'Why? (optional)', why));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => {
+      const w = why.value.trim(); if (skip && !w) { toast('Add a reason so they can say yes'); return; }
+      const x = Object.assign({}, stripVirtual(r));
+      if (skip) Object.assign(x, { status: 'skipask', skipWhy: w, skipAt: Date.now() });
+      else Object.assign(x, { status: 'passed', passedBy: kid, passWhy: w, passedAt: Date.now() });
+      put(x); SKIP.delete(r.id); close(); go('today'); toast(skip ? 'Asked Mom and Dad' : 'Passed. It went back to Mom and Dad');
+    } }, skip ? 'Ask Mom and Dad' : 'Pass on it'));
+  });
+}
+function passLink(r, kid) {
+  if (canPass(r)) return h('button', { class: 'btn link', style: 'align-self:center', onclick: () => passSheet(r, kid) }, 'Pass on this one');
+  if (canAskSkip(r)) return h('button', { class: 'btn link', style: 'align-self:center', onclick: () => passSheet(r, kid) }, 'Can’t today? Ask to skip');
+  return null;
+}
 
 // ───────────────────────── doing things
 function claim(r, kid) { return patch(r.id, Object.assign({}, r, { claimedBy: kid, kid })); }
@@ -682,6 +705,7 @@ function expectSheet(r, kid) {
       b.appendChild(h('div', { class: 'small muted', text: 'This one ticks itself when you finish in the app.' }));
       b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); claimSheet(r, kid); } }, 'I did it without the app'));
     }
+    const pl = passLink(r, kid); if (pl) b.appendChild(h('div', { onclick: () => close() }, pl));
   });
 }
 
@@ -739,7 +763,7 @@ function nextCard(r, kid) {
   if (r.owed) card.appendChild(h('div', { class: 'small muted', text: 'Owed: it stays on your list until it’s done. Quick means more.' }));
   card.appendChild(h('div', { class: 'row' },
     h('button', { class: 'btn big', style: 'flex:1', onclick: () => timed || r.photo ? go('task', { id: r.id }) : (r.signoff || deepLink(r, kid)) ? expectSheet(r, kid) : quickDone(r) }, r.status === 'started' ? 'Keep going' : timed ? 'Start · lock in ' + fmtPay(r, payNow(r)) : 'Done'),
-    h('button', { class: 'btn ghost', style: 'min-height:52px', onclick: () => { SKIP.add(r.id); render(); } }, 'Later')));
+    h('button', { class: 'btn ghost', style: 'min-height:52px', onclick: () => (canPass(r) || canAskSkip(r)) ? sheet(r.title, (b, close) => { b.append(h('button', { class: 'btn big', onclick: () => { close(); SKIP.add(r.id); render(); } }, 'Later today'), h('button', { class: 'btn ghost big', onclick: () => { close(); passSheet(r, kid); } }, canPass(r) ? 'Pass on this one' : 'Can’t today? Ask to skip')); }) : (SKIP.add(r.id), render()) }, 'Later')));
   return card;
 }
 function stepsBar(r) {
@@ -770,6 +794,8 @@ function itemRow(r, kid) {
   if (d && r.claimed && !r.verified) sub.push('Waiting for Mom or Dad to confirm');
   if (r.byParent) sub.push('Marked by ' + person(r.byParent).title);
   if (r.status === 'rejected') sub.push('Not quite: ' + (r.why || 'ask Mom or Dad'));
+  if (r.status === 'skipask') sub.push('You asked to skip · waiting for Mom or Dad');
+  if (r.skipNo && !d) sub.push('Mom or Dad said it’s still on today');
   const dot = h('span', { class: 'dot' + (d ? (wait || (r.claimed && !r.verified) ? ' wait' : ' done') : '') }, d && !wait ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null);
   const amt = d ? (r.earned != null ? fmtPay(r, r.earned) : '') : r.auto ? '+' + r.merit : fmtPay(r, payNow(r));
   const row = h('button', { class: 'item', onclick: () => tapItem(r, kid) }, dot, h('span', { class: 't' }, h('b', { text: r.title }), sub.length ? h('span', { text: sub.join(' · ') }) : null), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : '') + (d ? '' : ''), text: amt }));
@@ -815,6 +841,7 @@ KID_VIEWS.task = function (app) {
   if (r.status === 'started') col.appendChild(h('button', { class: 'btn big good', style: 'min-height:56px', onclick: () => { if (r.photo && !photo) { toast('Add a photo first'); return; } const x = finishTask(r, photo ? { photoData: photo } : null); confetti(); go('today'); toast(r.title + ' · ' + fmtPay(x, x.earned)); } }, 'Finished'));
   else col.appendChild(h('button', { class: 'btn big good', style: 'min-height:56px', onclick: () => { startTask(r, kid); render(); } }, 'Start · lock in ' + fmtPay(r, payNow(r))));
   col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: r.status === 'started' ? 'Your time goes in your record.' + lastTook(r) : 'Start locks in what it’s worth now. Finished records how long it took.' }));
+  { const pl = passLink(r, kid); if (pl) col.appendChild(pl); }
 };
 function lastTook(r) { const prev = all('inst').filter(x => x.kid === r.kid && x.title === r.title && x.took != null && x.id !== r.id).sort((a, b) => b.finishedAt - a.finishedAt)[0]; return prev ? ' Last time: ' + mins(prev.took) + '.' : ''; }
 let TICK = null;
@@ -943,7 +970,30 @@ function needs() {
   const out = [];
   all('pitch').filter(p => p.status === 'pending').forEach(p => out.push({ kind: 'pitch', rec: p }));
   all('screen').filter(s => s.status === 'asked').forEach(s => out.push({ kind: 'screen', rec: s }));
+  all('inst').filter(r => r.status === 'passed').forEach(r => out.push({ kind: 'passed', rec: r }));
+  all('inst').filter(r => r.status === 'skipask').forEach(r => out.push({ kind: 'skip', rec: r }));
   return out;
+}
+function needCard(x) { return x.kind === 'pitch' ? pitchDecision(x.rec) : x.kind === 'passed' ? passedDecision(x.rec) : x.kind === 'skip' ? skipDecision(x.rec) : screenDecision(x.rec); }
+function passedDecision(r) {   // back to the parents: offer it to either girl (price editable), or drop it
+  const usd = payKind(r) === 'usd', full = r.steps && r.steps.length ? r.steps[0].amt : r.merit;
+  const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', style: 'width:96px', value: usd ? full / 100 : full, 'aria-label': usd ? 'Price in dollars' : 'Merit' });
+  const offer = kid => { const v = usd ? Math.round(parseFloat(amt.value) * 100) : parseInt(amt.value, 10); if (!(v > 0)) return;
+    const x = Object.assign({}, r, { kid, kids: null, claimedBy: kid, status: 'open', merit: v, steps: null, date: AZ.today(), from: me(), sent: Date.now(), offeredAfterPass: r.passedBy }); ['passedBy', 'passWhy', 'passedAt', 'startedAt', 'lockedAmt', 'lockUntil'].forEach(k => delete x[k]);
+    put(x); render(); toast('Offered to ' + person(kid).name); };
+  return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(r.passedBy) },
+    h('div', { class: 'small' }, swatch(r.passedBy), person(r.passedBy).name + ' passed on an Extra'), h('b', { style: 'font-size:16px', text: r.title }),
+    r.passWhy ? h('div', { class: 'small muted', text: '“' + r.passWhy + '”' }) : null,
+    h('div', { class: 'row' }, h('span', { class: 'small muted', text: usd ? 'Price ($)' : 'Merit' }), amt),
+    h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('span', { class: 'small muted', text: 'Offer to' }), KIDS.map(k => h('button', { class: 'btn ghost', style: 'flex:1', 'aria-label': 'Offer to ' + k.name, onclick: () => offer(k.id) }, k.name)),
+      h('button', { class: 'btn ghost', style: 'color:var(--bad)', onclick: () => { patch(r.id, Object.assign({}, r, { status: 'dropped', droppedBy: me() })); render(); toast('Dropped'); } }, 'Drop it')));
+}
+function skipDecision(r) {
+  return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(r.kid) },
+    h('div', { class: 'small' }, swatch(r.kid), person(r.kid).name + ' asks to skip' + (r.kind === 'weekly' ? ' this week' : ' ' + (r.date === AZ.today() ? 'today' : AZ.pretty(r.date)))), h('b', { style: 'font-size:16px', text: r.title }),
+    h('div', { class: 'small muted', text: '“' + (r.skipWhy || '') + '”' }),
+    h('div', { class: 'row' }, h('button', { class: 'btn good', style: 'flex:1', onclick: () => { const x = Object.assign({}, r, { status: 'excused', why: 'Skip OK: ' + r.skipWhy, excusedBy: me() }); put(x); render(); toast('Excused'); } }, 'Yes, skip it'),
+      h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { const x = Object.assign({}, r, { status: 'open', skipNo: true }); put(x); render(); toast('It’s still on her list'); } }, 'No, it’s still on')));
 }
 function checkItems(date) {
   const out = [];
@@ -965,7 +1015,7 @@ PARENT_VIEWS.family = function (app) {
     h('button', { class: 'btn', style: 'flex:1', onclick: () => sendSheet() }, '+ Send a task'),
     h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => kudosSheet() }, 'Caught being kind')));
   const n = needs();
-  if (n.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Needs you · ' + n.length })); n.forEach(x => col.appendChild(x.kind === 'pitch' ? pitchDecision(x.rec) : screenDecision(x.rec))); }
+  if (n.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Needs you · ' + n.length })); n.forEach(x => col.appendChild(needCard(x))); }
   const ck = checkItems(today).length;
   col.appendChild(h('button', { class: 'btn ghost big', onclick: () => go('check') }, ck ? 'Tonight’s check · ' + plural(ck, 'item') + ' to look over' : 'Tonight’s check'));
   // open extras and recent activity
@@ -1128,7 +1178,7 @@ PARENT_VIEWS.check = function (app) {
   const today = AZ.today(), wd = AZ.weekday(today);
   app.appendChild(h('div', { style: 'margin-bottom:12px' }, h('div', { class: 'muted small', text: AZ.dayName(today) }), h('h1', { text: 'Tonight’s check' })));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
-  needs().forEach(x => col.appendChild(x.kind === 'pitch' ? pitchDecision(x.rec) : screenDecision(x.rec)));
+  needs().forEach(x => col.appendChild(needCard(x)));
   KIDS.filter(k => TUT_OPEN[k.id] || get('tutor_' + k.id + '_' + today)).forEach(k => col.appendChild(tutorCard(k.id, today)));
   const notYet = KIDS.filter(k => !TUT_OPEN[k.id] && !get('tutor_' + k.id + '_' + today));
   if (notYet.length) col.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap' }, notYet.map(k => h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { TUT_OPEN[k.id] = true; render(); } }, 'Log tutoring · ' + k.name))));
@@ -1256,6 +1306,8 @@ function weekRows(kid, wk, end) {
 function statusOf(r) {
   if (excused(r)) return 'Excused' + (r.why ? ': ' + r.why : '');
   if (r.status === 'rejected') return 'Sent back';
+  if (r.status === 'skipask') return 'Asked to skip: ' + (r.skipWhy || '') + ' · waiting';
+  if (r.status === 'passed') return 'Passed' + (r.passWhy ? ': ' + r.passWhy : '');
   if (!isDone(r)) return r.kind === 'routine' && r.date < AZ.today() ? 'Missed' : 'Not done yet';
   const how = r.auto_done ? 'by her app' : r.byParent ? 'marked by ' + person(r.byParent).title : r.claimed ? 'she said, without the app' + (r.verified ? '' : ' · not confirmed') : r.verified ? 'checked ✓' : 'self-checked';
   return 'Done ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + ' · ' + how + (r.redone ? ' · redone' : '') + (r.quality === 'partial' ? ' · partly' : r.quality === 'good' ? ' · good' : '');

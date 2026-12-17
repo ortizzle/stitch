@@ -19,7 +19,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | type | what |
 |---|---|
 | `task` | the routine library: `kids`, `days` + `slot` (daily) or `weekly` + `startDay`/`dueDay`, `merit`, `by` (on-time bonus), `auto` (`study`/`reading`/`pack`) + `target` minutes per kid, `signoff` |
-| `inst` | a task on a kid's list. Routine copies are **virtual** until touched, with deterministic ids `d_<task>_<kid>_<date>` / `w_<task>_<kid>_<cycleStart>`, so two phones can't mint two. Sent tasks and Extras are stored (`kind:'extra'`, `kid`, or `kids` for "first to take it" until `claimedBy`). Fields: `pay` (`merit`/`usd`; amounts in points or **cents**), `merit` (the amount), `steps` `[{at, amt}]`, `owed`, `est`, `photo` (required), `note`, `boost`, `sent`/`from`, `status` (`open`/`started`/`done`/`verified`/`rejected`), `startedAt`, `lockedAmt`, `lockUntil`, `finishedAt`, `took` (min), `earned`, `signoff`/`signed`, `photoData` (dropped after 14 days) |
+| `inst` | a task on a kid's list. Routine copies are **virtual** until touched, with deterministic ids `d_<task>_<kid>_<date>` / `w_<task>_<kid>_<cycleStart>`, so two phones can't mint two. Sent tasks and Extras are stored (`kind:'extra'`, `kid`, or `kids` for "first to take it" until `claimedBy`). Fields: `pay` (`merit`/`usd`; amounts in points or **cents**), `merit` (the amount), `steps` `[{at, amt}]`, `owed`, `est`, `photo` (required), `note`, `boost`, `sent`/`from`, `status` (`open`/`started`/`done`/`verified`/`rejected`/`excused`/`skipask`/`passed`/`dropped`), `startedAt`, `lockedAmt`, `lockUntil`, `finishedAt`, `took` (min), `earned`, `signoff`/`signed`, `photoData` (dropped after 14 days) |
 | `kudos` | "Caught being…": parents only; `traits` (several allowed), `trait` (the joined words), `amt` = the kudos rate × how many traits |
 | `tutor` | `tutor_<kid>_<date>`: work / effort / respect + note, logged by a parent; `work:'yes'` signs off that day's homework; `bonus` = `tutorPts()` (respect great +15 / OK +5, effort strong +10 / OK +5, so up to +25) |
 | `swap` | Merit → `usd` (cents) or `screen` (minutes) |
@@ -77,3 +77,10 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 ## v11 (Dec 17, 2026)
 
 - **Lock activity** (Chris: “after a point we should not be able to delete activity”; he chose a parent's tap over a date). Settings → Start fresh has **We're using Stitch for real · lock it**. It writes the synced `locked` record; from then on `freshCard()` shows “Activity is locked” with who and when, and `startFresh()` refuses. No screen can remove the lock, and `lock` isn't in `ACTIVITY`. Single fixes (Not quite, Excuse it, Adjust her Bank, Undo) still work, and each leaves a record.
+
+## v12 (Dec 17, 2026)
+
+- **Passing** (Chris: “an option for if the kid wants to pass on the task”; he chose Extras + ask-to-skip routines, and passed Extras back to the parents).
+  - **Extras** (not Owed): **Pass on this one** (Next up's Later sheet, the task screen, the expect sheet) with an optional reason → `status:'passed'`, `passedBy`, `passWhy`; it leaves her list. Parents get it in Needs you / Tonight's check (`passedDecision`): edit the price and **Offer to** either girl (a fresh open Extra, steps dropped, `offeredAfterPass`), or **Drop it** (`status:'dropped'`). `gone()` keeps both off every list.
+  - **Routines and weekly tasks**: **Can't today? Ask to skip** needs a reason → `status:'skipask'`, `skipWhy`; it stays on her list as “waiting”. Parents (`skipDecision`): **Yes, skip it** → excused with “Skip OK: <reason>”; **No, it's still on** → back to open with `skipNo` (she sees “still on today”).
+  - Owed tasks can't be passed or skipped (`canPass`, `canAskSkip`).

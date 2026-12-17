@@ -211,6 +211,25 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('button:has-text("lock it")'); await p.click('.modal-box button:has-text("Lock it")'); await p.waitForTimeout(150);
   ok(await p.locator('button:has-text("Clear all activity")').count() === 0 && await p.locator('text=Activity is locked').count() >= 1, 'after the lock, Clear all activity is gone and Settings says it is locked');
   ok(await p.evaluate(() => { put({ id: 'kudos_lk', type: 'kudos', kid: 'river', by: 'chris', trait: 'kind', amt: 10, date: AZ.today(), at: Date.now() }); startFresh(); return !!get('kudos_lk'); }), 'a locked app refuses to clear activity');
+  // passing on an Extra: it leaves her list and goes back to the parents
+  await p.evaluate(() => { PARENT_UNLOCKED = false; Local.set('me', 'river'); put({ id: 'x_pass1', type: 'inst', kind: 'extra', kid: 'river', title: 'Wash the porch chairs', pay: 'usd', merit: 400, date: AZ.today(), status: 'open', from: 'chris', sent: Date.now() }); go('task', { id: 'x_pass1' }); }); await p.waitForTimeout(150);
+  await p.click('button:has-text("Pass on this one")'); await p.fill('.modal-box input.f', 'Big test tomorrow'); await p.click('.modal-box button:has-text("Pass on it")'); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => get('x_pass1').status === 'passed' && !listFor('river', AZ.today()).some(r => r.id === 'x_pass1')), 'a passed Extra leaves her list');
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(150);
+  ok(await p.locator('text=River passed on an Extra').count() === 1 && await p.locator('text=“Big test tomorrow”').count() === 1, 'parents see who passed and why');
+  await p.fill('.card:has-text("River passed on an Extra") input.f', '6'); await p.click('.card:has-text("River passed on an Extra") button[aria-label="Offer to Sedona"]'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => { const r = get('x_pass1'); return r.kid === 'sedona' && r.status === 'open' && r.merit === 600 && listFor('sedona', AZ.today()).some(x => x.id === 'x_pass1'); }), 'offered to Sedona at a new price ($6)');
+  // routines: ask to skip, counts only if a parent says yes
+  ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_tidy'); return r && canAskSkip(r) && !canPass(r); }), 'a routine can be asked to skip, not passed');
+  await p.evaluate(() => { PARENT_UNLOCKED = false; Local.set('me', 'river'); const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_tidy'); passSheet(r, 'river'); }); await p.waitForTimeout(100);
+  await p.click('.modal-box button:has-text("Ask Mom and Dad")'); await p.waitForTimeout(100);
+  ok(await p.locator('.modal-box').count() === 1, 'asking to skip needs a reason');
+  await p.fill('.modal-box input.f', 'Sore wrist'); await p.click('.modal-box button:has-text("Ask Mom and Dad")'); await p.waitForTimeout(150);
+  ok(await p.locator('text=You asked to skip · waiting for Mom or Dad').count() === 1, 'she sees her request waiting');
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(150);
+  await p.click('.card:has-text("River asks to skip") button:has-text("Yes, skip it")'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_tidy'); return r.status === 'excused' && /Sore wrist/.test(r.why); }), 'yes makes it excused with her reason');
+  ok(await p.evaluate(() => { const o = put({ id: 'x_owed1', type: 'inst', kind: 'extra', owed: true, kid: 'river', title: 'Slime cleanup', merit: 10, date: AZ.today(), status: 'open' }); return !canPass(get('x_owed1')) && !canAskSkip(get('x_owed1')); }), 'an Owed task can\'t be passed');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
