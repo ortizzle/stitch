@@ -179,7 +179,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v10 · weekend minutes add up, three new themes';
+const APP_VERSION = 'v11 · lock activity';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1391,8 +1391,7 @@ PARENT_VIEWS.settings = function (app) {
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Parent passcode' }), h('div', { class: 'small muted', text: passHash() ? 'Set. It reaches every phone through family sync, so the girls’ phones are locked too.' : 'Not set yet. Set it here once: it travels to every phone through family sync.' }), h('button', { class: 'btn ghost', onclick: setPasscode }, passHash() ? 'Change passcode' : 'Set a passcode')));
   if (!isParent(me())) col.appendChild(h('button', { class: 'btn ghost big', onclick: () => { PARENT_UNLOCKED = false; go('today'); } }, 'Back to ' + person(me()).name + '’s view'));
   col.appendChild(h('button', { class: 'btn ghost big', onclick: enterPreview }, 'Preview with sample data'));
-  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Start fresh' }), h('div', { class: 'small muted', text: 'Clears all activity for everyone: done tasks, Extras, pitches, swaps, screen bookings, payouts, kindness and tutor reports, and goals. Your routines, rates, themes and sync stay. Use it after testing, before the girls start.' }),
-    h('button', { class: 'btn ghost', style: 'color:var(--bad);border-color:var(--bad)', onclick: () => confirmSheet('Start fresh for everyone?', 'Every phone will clear its activity on its next sync. This can’t be undone.', 'Clear all activity', startFresh) }, 'Clear all activity')));
+  col.appendChild(freshCard());
   col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: 'Stitch ' + APP_VERSION }));
 };
 function rateRow(label, key, st) {
@@ -1440,7 +1439,19 @@ function parentGate(onOk) {
 }
 
 const ACTIVITY = ['inst', 'kudos', 'tutor', 'swap', 'screen', 'payout', 'pitch', 'goal', 'adjust', 'school'];
+// Locking (Chris, Dec 17, 2026: "after a point we should not be able to delete activity"): once a parent taps the lock,
+// Clear all activity is gone for good on every phone. The lock is a synced record that no screen can remove.
+function locked() { return get('locked'); }
+function freshCard() {
+  const lk = locked();
+  if (lk) return h('div', { class: 'card stack' }, h('b', { text: 'Activity is locked' }), h('div', { class: 'small muted', text: 'Locked by ' + person(lk.by).title + ' on ' + AZ.pretty(AZ.dateKey(lk.at)) + '. The girls’ history can’t be cleared any more. To fix one thing, use Not quite, Excuse it or Adjust her Bank: each leaves a record.' }));
+  return h('div', { class: 'card stack' }, h('b', { text: 'Start fresh' }), h('div', { class: 'small muted', text: 'Clears all activity for everyone: done tasks, Extras, pitches, swaps, screen bookings, payouts, kindness and tutor reports, and goals. Your routines, rates, themes and sync stay.' }),
+    h('button', { class: 'btn ghost', style: 'color:var(--bad);border-color:var(--bad)', onclick: () => confirmSheet('Start fresh for everyone?', 'Every phone will clear its activity on its next sync. This can’t be undone.', 'Clear all activity', startFresh) }, 'Clear all activity'),
+    h('div', { class: 'small muted', style: 'margin-top:6px', text: 'Once you’re using Stitch for real, lock it so no one can clear the history.' }),
+    h('button', { class: 'btn', onclick: () => confirmSheet('Lock activity for good?', 'Clear all activity disappears on every phone and can’t come back. Single fixes (Not quite, Excuse it, Adjust her Bank) still work.', 'Lock it', () => { put({ id: 'locked', type: 'lock', by: me(), at: Date.now() }); render(); toast('Activity is locked'); }) }, 'We’re using Stitch for real · lock it'));
+}
 function startFresh() {   // tombstones, so the clear reaches every phone and stale phones can't bring tests back
+  if (locked()) { toast('Activity is locked'); return; }
   let n = 0; ACTIVITY.forEach(t => all(t).forEach(r => { del(r.id); n++; }));
   SKIP.clear(); render(); toast(n ? 'Cleared ' + plural(n, 'record') + '. A fresh start.' : 'Nothing to clear');
 }

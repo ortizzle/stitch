@@ -205,6 +205,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     ok(await p.evaluate(t => document.body.dataset.theme === t && document.documentElement.scrollWidth <= innerWidth + 1, th), 'theme ' + th + ' applies with no sideways scroll');
   }
   await p.evaluate(() => put({ id: 'profile_sedona', type: 'profile', theme: 'clean', house: colorName('sedona') }));
+  // locking activity: Clear all activity goes away for good
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('settings'); }); await p.waitForTimeout(150);
+  ok(await p.locator('button:has-text("Clear all activity")').count() === 1, 'before the lock, Clear all activity is offered');
+  await p.click('button:has-text("lock it")'); await p.click('.modal-box button:has-text("Lock it")'); await p.waitForTimeout(150);
+  ok(await p.locator('button:has-text("Clear all activity")').count() === 0 && await p.locator('text=Activity is locked').count() >= 1, 'after the lock, Clear all activity is gone and Settings says it is locked');
+  ok(await p.evaluate(() => { put({ id: 'kudos_lk', type: 'kudos', kid: 'river', by: 'chris', trait: 'kind', amt: 10, date: AZ.today(), at: Date.now() }); startFresh(); return !!get('kudos_lk'); }), 'a locked app refuses to clear activity');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

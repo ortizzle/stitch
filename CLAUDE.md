@@ -31,6 +31,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `profile` | `profile_<person>`: chosen theme, and `house`: her Red Rising Color copied from the Howler Pack |
 | `adjust` | a parent's Bank change: `kind` `merit`/`usd`/`screen`, signed `amt`, `reason` (shown in her ledger) |
 | `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
+| `lock` | singleton `locked`: `by`, `at`. Once it exists, Clear all activity is gone on every phone |
 
 **Balances are derived, never stored** (`bank(kid)`): earned (done and not waiting on sign-off) + kudos + tutor bonuses − swaps − bookings − payouts.
 
@@ -72,3 +73,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 
 - **Weekly tasks can check themselves, and minutes add up** (Chris switched Weekend reading to Weekly). A weekly instance carries `auto` and `target`; `autoProgress` sums every day of the cycle so far (`autoProgressOn` per day), so 18 min Saturday + 15 Sunday meets a 30-min weekend goal. A Daily task on Sat + Sun still counts each day on its own.
 - **Three new themes**: Crayon, Water, Diner menu (see Themes above).
+
+## v11 (Dec 17, 2026)
+
+- **Lock activity** (Chris: “after a point we should not be able to delete activity”; he chose a parent's tap over a date). Settings → Start fresh has **We're using Stitch for real · lock it**. It writes the synced `locked` record; from then on `freshCard()` shows “Activity is locked” with who and when, and `startFresh()` refuses. No screen can remove the lock, and `lock` isn't in `ACTIVITY`. Single fixes (Not quite, Excuse it, Adjust her Bank, Undo) still work, and each leaves a record.
