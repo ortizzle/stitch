@@ -197,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v22 · plan your earnings, routine edits stick';
+const APP_VERSION = 'v23 · see her screens in one tap';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -310,9 +310,9 @@ let _ver = 0;
 function changed() { _ver++; if (!PREVIEW) { if (!Data.save(DB)) Store.failed = true; Store.set('dirty', 1); Sync.soon(); } }
 let _lastStamp = 0;
 function stamp() { const t = Math.max(Date.now(), _lastStamp + 1); _lastStamp = t; return t; }
-function put(rec) { DB.records[rec.id] = Object.assign({}, rec, { updatedAt: stamp() }); changed(); return DB.records[rec.id]; }
+function put(rec) { if (typeof PEEK !== 'undefined' && PEEK) { peekRefuse(); return Object.assign({}, rec); } DB.records[rec.id] = Object.assign({}, rec, { updatedAt: stamp() }); changed(); return DB.records[rec.id]; }
 function patch(id, fields) { const raw = DB.records[id], cur = !raw ? { id } : raw.deleted ? { id, type: raw.type } : raw; return put(Object.assign({}, cur, fields)); }   // writing over a tombstone brings the record back (an Undo used to make later taps vanish: Dec 17, 2026)
-function del(id) { const cur = DB.records[id]; if (!cur) return; DB.records[id] = { id, type: cur.type, deleted: true, updatedAt: stamp() }; changed(); }
+function del(id) { if (typeof PEEK !== 'undefined' && PEEK) { peekRefuse(); return; } const cur = DB.records[id]; if (!cur) return; DB.records[id] = { id, type: cur.type, deleted: true, updatedAt: stamp() }; changed(); }
 function get(id) { const r = DB.records[id]; return r && !r.deleted ? r : null; }
 function all(type) { const out = []; for (const id in DB.records) { const r = DB.records[id]; if (r.type === type && !r.deleted) out.push(r); } return out; }
 
@@ -713,12 +713,13 @@ function sheet(title, build) {
 function confirmSheet(title, message, yes, onYes) { sheet(title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: message })); b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); onYes(); } }, yes)); }); }
 let toastEl = null;
 function toast(msg, action) {
+  if (typeof PEEK !== 'undefined' && PEEK && peekRefuse.at && Date.now() - peekRefuse.at < 1500) { msg = 'Just looking: nothing changes while you see ' + person(PEEK).name + '’s screens.'; action = null; }   // never a success message for something that wasn't saved
   if (toastEl) toastEl.remove();
   toastEl = h('div', { class: 'toast', role: 'status' }, h('span', { text: msg }), action ? h('button', { onclick: () => { action.run(); toastEl && toastEl.remove(); } }, action.label) : null);
   document.body.appendChild(toastEl);
   const me = toastEl; setTimeout(() => me.remove(), action ? 7000 : 2600);
 }
-function confetti() {
+function confetti() { if (typeof PEEK !== 'undefined' && PEEK) return;
   const c = h('div', { class: 'confetti', 'aria-hidden': 'true' }), cols = ['#F2B233', '#C2367F', '#4B4FE0', '#3FC48A', '#5B8FD6'];
   for (let i = 0; i < 40; i++) c.appendChild(h('i', { style: `left:${Math.random() * 100}%;background:${cols[i % 5]};animation-delay:${Math.random() * .4}s` }));
   document.body.appendChild(c); setTimeout(() => c.remove(), 2200);
@@ -739,8 +740,15 @@ function photoButton(label, onPhoto) {
 // ───────────────────────── app state
 let VIEW = 'today', CTX = {}, PARENT_UNLOCKED = false;
 const SKIP = new Set();
-function me() { return Local.get('me', ''); }
-function parentMode() { return isParent(me()) || PARENT_UNLOCKED; }
+// 👀 Peek (Chris, Dec 17, 2026: "an easier way to see the girls' view"): a parent sees a girl's own screens without switching
+// whose phone it is. me() is her while peeking; nothing is saved (put/del refuse), and Back to me returns in one tap.
+let PEEK = null;
+function realMe() { return Local.get('me', ''); }
+function me() { return PEEK || realMe(); }
+function parentMode() { return !PEEK && (isParent(me()) || PARENT_UNLOCKED); }
+function peekAt(kid) { PEEK = kid; CTX = {}; VIEW = 'today'; render(); window.scrollTo(0, 0); }
+function peekEnd() { const k = PEEK; PEEK = null; go('kid', { kid: k }); }
+function peekRefuse() { if (!peekRefuse.at || Date.now() - peekRefuse.at > 4000) { peekRefuse.at = Date.now(); toast('Just looking: nothing changes while you see ' + person(PEEK).name + '’s screens.'); } }
 function go(view, ctx) { VIEW = view; CTX = ctx || {}; render(); window.scrollTo(0, 0); }
 function coin(size) { const s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('width', size || 18); s.setAttribute('height', size || 18); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const c = document.createElementNS(SVGNS, 'circle'); c.setAttribute('cx', 12); c.setAttribute('cy', 12); c.setAttribute('r', 10); c.setAttribute('fill', '#F2B233'); c.setAttribute('stroke', '#B87A08'); c.setAttribute('stroke-width', 1.5); s.appendChild(c); return s; }
 
@@ -751,6 +759,8 @@ function render() {
   document.body.classList.toggle('kidmode', !pm);
   document.body.dataset.theme = themeOf(me() || 'chris');
   document.body.style.setProperty('--mine', kidColor(me() || 'chris'));   // her family Color, for themes that draw with it (Crayon)
+  if (PEEK) app.appendChild(h('div', { class: 'peekbar', style: 'position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;margin:-4px 0 12px;padding:8px 12px;border-radius:14px;background:#12161F;color:#fff;border-left:6px solid ' + kidColor(PEEK) },
+    h('span', { style: 'flex:1;font-weight:600', text: '👀 ' + person(PEEK).name + '’s screens · just looking' }), h('button', { class: 'btn', style: 'min-height:40px;background:#fff;color:#12161F', onclick: peekEnd }, 'Back to me')));
   if (PREVIEW) app.appendChild(h('div', { class: 'sandbox' }, 'Sample data · nothing here is saved. ', h('button', { class: 'btn link', onclick: exitPreview }, 'Leave sample mode')));
   const v = (pm ? PARENT_VIEWS : KID_VIEWS)[VIEW] || (pm ? PARENT_VIEWS.family : KID_VIEWS.today);
   v(app);
@@ -1123,7 +1133,7 @@ function savedAt(kid, t) {   // her savings at a moment: deposits, minus money a
 }
 function interestFor(base) { const st = settings(), cap = (st.interestCapDollars || 0) * 100, on = cap ? Math.min(base, cap) : base; return base > 0 ? Math.max(1, Math.round(on * st.interestPct / 100)) : 0; }
 function accrueInterest() {
-  if (PREVIEW || !(settings().interestPct > 0)) return;
+  if (PREVIEW || PEEK || !(settings().interestPct > 0)) return;
   KIDS.forEach(k => {
     const first = all('swap').filter(s => s.kid === k.id && s.to === 'save' && s.status === 'ok').sort((a, c) => a.at - c.at)[0]; if (!first) return;
     for (let wk = AZ.weekKey(AZ.dateKey(first.at)); ; wk = AZ.addDays(wk, 7)) {
@@ -1313,7 +1323,7 @@ KID_VIEWS.me = function (app) {
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   col.appendChild(appsCard(id));
   col.appendChild(themeCard(id));
-  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Grown-ups' }), h('button', { class: 'btn ghost', onclick: () => parentGate(() => { PARENT_UNLOCKED = true; go('family'); }) }, 'Parent view')));
+  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Grown-ups' }), h('button', { class: 'btn ghost', onclick: () => PEEK ? peekEnd() : parentGate(() => { PARENT_UNLOCKED = true; go('family'); }) }, 'Parent view')));
   col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: 'Stitch ' + APP_VERSION }));
 };
 // Quick links to her other family apps (same site, so Stitch can also read them on her phone)
@@ -1433,6 +1443,7 @@ PARENT_VIEWS.kid = function (app) {
   app.appendChild(h('div', { 'aria-hidden': 'true', style: 'height:6px;border-radius:3px;margin:-4px 0 12px;background:' + kidColor(kid) }));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   col.appendChild(h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Merit' }), h('div', { class: 'v', text: b.merit })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Money' }), h('div', { class: 'v', text: money(b.cents) })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Screen' }), h('div', { class: 'v', text: mins(b.screen) }))));
+  col.appendChild(h('button', { class: 'btn ghost', style: 'border-color:' + kidColor(kid), onclick: () => peekAt(kid) }, '👀 See ' + person(kid).name + '’s screens'));
   col.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn', style: 'flex:1', onclick: () => sendSheet({ kid }) }, '+ Send ' + person(kid).name + ' a task'), h('button', { class: 'btn ghost', onclick: () => kudosSheet(kid) }, 'Kindness')));
   const sch = get('school_' + kid);
   if (sch) col.appendChild(h('div', { class: 'card stack', style: 'gap:6px' }, h('div', { class: 'between' }, h('b', { text: 'School' }), h('span', { class: 'small muted', text: 'from her phone · ' + AZ.pretty(sch.date) })),
@@ -2089,7 +2100,7 @@ async function boot() {
   if (!BOOTED) { BOOTED = true; await loadDB(); }
   readJoin();
   if (!PREVIEW) { seedLibrary(); syncColors(); }
-  const id = me();
+  const id = realMe();
   if (!id) { if (Sync.on()) await Sync.pull(); render(); ownerPicker(); return; }
   if (!VIEW || !(parentMode() ? PARENT_VIEWS : KID_VIEWS)[VIEW]) VIEW = parentMode() ? 'family' : 'today';
   render();
@@ -2105,8 +2116,8 @@ setInterval(() => { if (TICK && VIEW === 'task') TICK(); }, 1000);
 setInterval(async () => { if (PREVIEW || document.visibilityState !== 'visible' || !parentMode() || !Sync.on()) return; if (await Sync.pull() && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 120000);
 setInterval(() => { if (VIEW !== 'task' && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 60000);
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || PREVIEW) return;
-  const id = me(); if (!id) return;
+  if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
+  const id = realMe(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
   if (await Sync.pull()) { if (!isParent(id)) applyAuto(id); }
   accrueInterest();
