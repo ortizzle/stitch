@@ -195,7 +195,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v17 · clearer Routines, reads the new Wonder Jar';
+const APP_VERSION = 'v18 · reads the Pack’s new storage';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -563,7 +563,7 @@ function screenBookedWeekend(kid, date) { const [sat, sun] = weekendOf(date); re
 
 // ───────────────────────── other family apps on this phone (read only, same origin)
 function readJSON(key) { try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
-async function readIDB(name) {   // never creates a database: an empty one would break the app that owns the name
+async function readIDB(name, key) {   // never creates a database: an empty one would break the app that owns the name (key defaults to 'data')
   try {
     if (!window.indexedDB || !indexedDB.databases) return null;
     const list = await indexedDB.databases(); if (!list.some(d => d.name === name)) return null;
@@ -571,7 +571,7 @@ async function readIDB(name) {   // never creates a database: an empty one would
       const r = indexedDB.open(name);
       r.onupgradeneeded = () => { try { r.transaction.abort(); } catch (e) { } res(null); };
       r.onerror = () => res(null);
-      r.onsuccess = () => { try { const db = r.result; if (!db.objectStoreNames.contains('kv')) { db.close(); return res(null); } const q = db.transaction('kv').objectStore('kv').get('data'); q.onsuccess = () => { db.close(); res(q.result || null); }; q.onerror = () => { db.close(); res(null); }; } catch (e) { res(null); } };
+      r.onsuccess = () => { try { const db = r.result; if (!db.objectStoreNames.contains('kv')) { db.close(); return res(null); } const q = db.transaction('kv').objectStore('kv').get(key || 'data'); q.onsuccess = () => { db.close(); res(q.result || null); }; q.onerror = () => { db.close(); res(null); }; } catch (e) { res(null); } };
       setTimeout(() => res(null), 3000);
     });
   } catch (e) { return null; }
@@ -593,7 +593,11 @@ function deepLink(r, kid) {
 // even before her own Pack app has synced it down. Read at most every 3 minutes.
 let PACK_REMOTE = { at: 0, recs: null };
 async function packRecords() {
-  const local = readJSON('pack_data'), id = readJSON('pack_gist_id'), tok = readJSON('pack_gist_token');
+  // the Pack also keeps its records and keys in IndexedDB (pack_db) since Dec 17, 2026; read both, newest wins
+  const lsData = readJSON('pack_data'), idbData = await readIDB('pack_db');
+  const local = lsData || idbData ? { records: Object.assign({}, (idbData && idbData.records) || {}) } : null;
+  if (lsData && lsData.records) for (const k in lsData.records) { const r = lsData.records[k]; if (!local.records[k] || (r.updatedAt || 0) > (local.records[k].updatedAt || 0)) local.records[k] = r; }
+  const id = readJSON('pack_gist_id') || await readIDB('pack_db', 'gist_id'), tok = readJSON('pack_gist_token') || await readIDB('pack_db', 'gist_token');
   let remote = PACK_REMOTE.recs;
   if (typeof id === 'string' && id && typeof tok === 'string' && tok && Date.now() - PACK_REMOTE.at > 180000 && navigator.onLine !== false) {
     try {

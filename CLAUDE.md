@@ -114,3 +114,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 
 - **Routines, by who does them** (Chris: “both girls' tasks, then each girl in a separate section… an easier way to read”). Two tiles on top (each girl's routine count, today's most Merit and the weekly Merit), then **Both girls**, **Sedona only**, **River only**, each a list edged in that girl's Color and grouped Morning / After school / Evening / Anytime / Weekly. Rows (`routineRow`) show only what differs from a plain every-day task (days, on-time bonus, checks itself with each girl's minutes, sign-off). Paused routines sit behind a button at the bottom. (With two girls every routine is either both or one; a third child would need a section for each pair.)
 - Reads Wonder Jar's new IndexedDB copy too (see the Other apps rule).
+
+## v18 (Dec 17, 2026)
+
+- **Reads the Howler Pack's IndexedDB copy** (Pack storage plan, step 2). `packRecords()` merges `pack_data` (localStorage) with `pack_db`'s `data` (newest `updatedAt` wins) and falls back to `pack_db`'s `gist_id` / `gist_token` when localStorage lacks them. `readIDB(name, key)` takes an optional key and still never creates a database.
