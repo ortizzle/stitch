@@ -197,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v21 · a real bank, with requests and goals';
+const APP_VERSION = 'v21 · a real bank, with savings';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -549,23 +549,26 @@ function stripVirtual(r) { const x = Object.assign({}, r); delete x.carried; ret
 
 // ───────────────────────── the Bank (derived from records, never a stored counter)
 function bank(kid) {
-  let merit = 0, cents = 0, screen = 0; const lines = [];
+  let merit = 0, cents = 0, screen = 0, saved = 0; const lines = [];
   all('inst').forEach(r => { if (r.kid !== kid || !counts(r) || !r.earned) return; if (payKind(r) === 'usd') cents += r.earned; else merit += r.earned; lines.push({ at: r.finishedAt, label: r.title, amt: r.earned, kind: payKind(r), wait: r.status === 'done' && !r.verified }); });
   all('kudos').forEach(k => { if (k.kid !== kid) return; merit += k.amt; lines.push({ at: k.at, label: 'Caught being ' + k.trait + ' · ' + person(k.by).title, amt: k.amt, kind: 'merit' }); });
   all('tutor').forEach(t => { if (t.kid !== kid || !t.bonus) return; merit += t.bonus; lines.push({ at: t.at, label: 'Tutoring report · respect ' + (t.respect === 'ok' ? 'OK' : t.respect) + ', effort ' + (t.effort === 'ok' ? 'OK' : t.effort), amt: t.bonus, kind: 'merit' }); });
-  let held = 0;
-  all('swap').forEach(s => { if (s.kid !== kid || s.status === 'no' || s.status === 'cancel') return; const w = swapOf(s), pool = { merit: v => merit += v, usd: v => cents += v, screen: v => screen += v };
-    const line = (k, v, label, extra) => lines.push(Object.assign(k === 'screen' ? { at: s.at, label, screen: v } : { at: s.at, label, amt: v, kind: k }, extra || {}));
-    pool[w.from](-w.give);   // an asked withdrawal holds her Merit until a parent answers
-    if (s.status === 'asked') { held += w.give; line(w.from, -w.give, 'Asked for ' + swapAmt(w.to, w.get), { wait: 'ask' }); return; }
+  let held = 0, heldSaved = 0;
+  all('swap').forEach(s => { if (s.kid !== kid || s.status === 'no' || s.status === 'cancel') return; const w = swapOf(s), pool = { merit: v => merit += v, usd: v => cents += v, screen: v => screen += v, save: v => saved += v };
+    const line = (k, v, label, extra) => lines.push(Object.assign(k === 'screen' ? { at: s.at, label, screen: v } : { at: s.at, label, amt: v, kind: k === 'save' ? 'usd' : k }, extra || {}));
+    const goal = s.goal ? ' toward ' + s.goal : '', why = s.for ? ' · ' + s.for : '';
+    pool[w.from](-w.give);   // an asked withdrawal holds what she asked with until a parent answers
+    if (s.status === 'asked') { if (w.from === 'save') heldSaved += w.give; else held += w.give; line(w.from, -w.give, (w.from === 'save' ? 'Asked to take ' + money(w.give) + ' from savings' : 'Asked for ' + swapAmt(w.to, w.get)) + why, { wait: 'ask' }); return; }
     pool[w.to](w.get);
-    if (w.to === 'merit') line('merit', w.get, 'Put back in the bank · ' + swapAmt(w.from, w.give));
-    else line(w.from, -w.give, (w.from === 'merit' ? 'Withdrew ' : 'Swapped for ') + swapAmt(w.to, w.get)); });
+    if (w.to === 'save') line(w.from, -w.give, 'Saved ' + money(w.get) + goal + (w.from === 'usd' ? ' · from your cash' : ''));
+    else if (w.to === 'merit') line('merit', w.get, 'Put back in the bank · ' + swapAmt(w.from, w.give));
+    else if (w.from === 'save') line('usd', w.get, 'From savings' + why);
+    else line(w.from, -w.give, 'Withdrew ' + swapAmt(w.to, w.get) + why); });
   all('screen').forEach(b => { if (b.kid !== kid || b.status === 'no') return; screen -= b.mins; });
   all('adjust').forEach(a => { if (a.kid !== kid) return; if (a.kind === 'usd') cents += a.amt; else if (a.kind === 'screen') screen += a.amt; else merit += a.amt; lines.push({ at: a.at, label: (a.amt < 0 ? 'Taken off' : 'Added') + ' by ' + person(a.by).title + (a.reason ? ' · ' + a.reason : ''), amt: a.kind === 'screen' ? 0 : a.amt, kind: a.kind === 'usd' ? 'usd' : 'merit', screen: a.kind === 'screen' ? a.amt : 0 }); });
   all('payout').forEach(p => { if (p.kid !== kid) return; cents -= p.cents; lines.push({ at: p.at, label: 'Paid out by ' + person(p.by).title + ' · ' + (p.method || 'cash'), amt: -p.cents, kind: 'usd' }); });
   lines.sort((a, b) => (b.at || 0) - (a.at || 0));
-  return { merit, cents, screen, lines, held };
+  return { merit, cents, screen, saved, lines, held, heldSaved };
 }
 function weekendOf(date) { const wd = AZ.weekday(date); const sat = AZ.addDays(date, wd === 0 ? -1 : 6 - wd); return [sat, AZ.addDays(sat, 1)]; }
 function screenBookedWeekend(kid, date) { const [sat, sun] = weekendOf(date); return all('screen').filter(b => b.kid === kid && b.status !== 'no' && (b.day === sat || b.day === sun)).reduce((s, b) => s + b.mins, 0); }
@@ -978,27 +981,39 @@ KID_VIEWS.bank = function (app) {
 // Merit is her account. A withdrawal is a swap { from:'merit', to, give, get, status:'asked' } that holds the Merit until a parent says
 // ok (status 'ok') or not this time ('no': the Merit is back in her bank). Unused cash or screen time she was given can be put back
 // in the bank (from usd/screen → merit, status 'ok' at once). Older swaps have no status and count as done.
-const WITHDRAW = [   // add a row here for a new reward (Chris: "eventually maybe other items")
-  { id: 'usd', label: 'Cash', icon: '💵', unit: () => settings().meritPerDollar, get: 100, step: '$1' },
-  { id: 'screen', label: 'Screen time', icon: '📺', unit: () => settings().meritPer30, get: 30, step: '30 min' },
+const WITHDRAW = [   // her three choices (Chris, Dec 17, 2026); add a row for a new reward
+  { id: 'usd', label: 'Cash', icon: '💵', sub: 'for something you need', unit: () => settings().meritPerDollar, get: 100, step: '$1', ask: true },
+  { id: 'screen', label: 'Screen time', icon: '📺', sub: 'to watch a show', unit: () => settings().meritPer30, get: 30, step: '30 min', ask: true },
+  { id: 'save', label: 'Savings', icon: '🎯', sub: 'for your big goal', unit: () => settings().meritPerDollar, get: 100, step: '$1', ask: false },
 ];
-const SWAP_KINDS = { merit: 'Merit', usd: 'Cash', screen: 'Screen time' };
+const CASH_FOR = ['Book fair', 'A book', 'A toy', 'Something else'];
+const SWAP_KINDS = { merit: 'Merit', usd: 'Cash', screen: 'Screen time', save: 'Savings' };
 function swapOf(s) { return s.from ? { from: s.from, to: s.to, give: s.give, get: s.get } : { from: 'merit', to: s.to === 'usd' ? 'usd' : 'screen', give: s.merit, get: s.qty }; }
-function swapAmt(k, v) { return k === 'merit' ? v + ' Merit' : k === 'usd' ? money(v) : mins(v) + ' screen time'; }
+function swapAmt(k, v) { return k === 'merit' ? v + ' Merit' : k === 'usd' ? money(v) : k === 'save' ? money(v) + ' in savings' : mins(v) + ' screen time'; }
 function wOpt(id) { return WITHDRAW.find(w => w.id === id); }
-function couldBe(merit) { return WITHDRAW.map(w => swapAmt(w.id, Math.floor(merit / w.unit()) * w.get)).join(' or '); }
-function askWithdraw(kid, to, n) {
-  const w = wOpt(to), give = w.unit() * n, get = w.get * n;
+function couldBe(merit) { return WITHDRAW.filter(w => w.id !== 'save').map(w => swapAmt(w.id, Math.floor(merit / w.unit()) * w.get)).join(' or '); }
+function perMinute() { return settings().meritPer30 / 30; }
+function askWithdraw(kid, to, n, why) {
+  const w = wOpt(to), give = w.unit() * n, get = w.get * n, g = get_goal(kid);
   if (n < 1 || give > bank(kid).merit) return;
-  put({ id: rid('swap'), type: 'swap', kid, from: 'merit', to, give, get, status: 'asked', at: Date.now(), date: AZ.today() });
-  CTX.wd = null; render(); toast('Asked Mom or Dad for ' + swapAmt(to, get) + '. Your ' + give + ' Merit is on hold until they answer.');
+  const rec = { id: rid('swap'), type: 'swap', kid, from: 'merit', to, give, get, status: w.ask ? 'asked' : 'ok', at: Date.now(), date: AZ.today() };
+  if (why) rec.for = why; if (to === 'save' && g) rec.goal = g.title;
+  put(rec); CTX.wd = null; if (!w.ask) confetti(); render();
+  toast(w.ask ? 'Asked Mom or Dad for ' + swapAmt(to, get) + '. Your ' + give + ' Merit is on hold until they answer.' : saveCheer(kid, get));
 }
+function saveCheer(kid, cents) { const g = get_goal(kid), b = bank(kid); return 'Saved ' + money(cents) + (g ? '. ' + Math.min(100, Math.floor(b.saved / g.cents * 100)) + '% of the way to ' + g.title + '.' : '. Your savings are locked in.'); }
 function rebank(kid, from, n) {   // unused cash or screen time back into Merit, at the same rate, no approval needed
   const w = wOpt(from), give = w.get * n, get = w.unit() * n, b = bank(kid);
   if (n < 1 || give > (from === 'usd' ? b.cents : b.screen)) return;
   put({ id: rid('swap'), type: 'swap', kid, from, to: 'merit', give, get, status: 'ok', at: Date.now(), date: AZ.today() }); render();
-  toast(swapAmt(from, give) + ' is back in your bank as ' + get + ' Merit. Saving it counts.');
+  toast(swapAmt(from, give) + ' is back in your bank as ' + get + ' Merit.');
 }
+function cashToSavings(kid, cents) { const b = bank(kid), g = get_goal(kid); if (cents < 1 || cents > b.cents) return;
+  const rec = { id: rid('swap'), type: 'swap', kid, from: 'usd', to: 'save', give: cents, get: cents, status: 'ok', at: Date.now(), date: AZ.today() }; if (g) rec.goal = g.title;
+  put(rec); confetti(); render(); toast(saveCheer(kid, cents)); }
+function askFromSavings(kid, cents, why) { const b = bank(kid); if (cents < 1 || cents > b.saved) return;
+  put({ id: rid('swap'), type: 'swap', kid, from: 'save', to: 'usd', give: cents, get: cents, status: 'asked', for: why, at: Date.now(), date: AZ.today() }); render();
+  toast('Asked Mom or Dad. Your savings stay locked until they answer.'); }
 function earnedTotals(kid) {   // Merit she has earned (not swapped), all time and this week
   const wk = AZ.weekKey(AZ.today()); let all_ = 0, week = 0;
   bank(kid).lines.forEach(l => { if (l.kind !== 'merit' || !(l.amt > 0) || /^Put back|^Added/.test(l.label) || l.wait) return; all_ += l.amt; if (l.at && AZ.weekKey(AZ.dateKey(l.at)) === wk) week += l.amt; });
@@ -1011,76 +1026,106 @@ function bankHero(kid) {
     h('div', { style: 'font-family:var(--head);font-size:44px;font-weight:700;line-height:1;color:var(--merit)', text: String(b.merit) }),
     h('div', { class: 'small', text: '+' + e.week + ' earned this week · ' + e.all + ' earned in all' }),
     h('div', { class: 'small muted', text: b.merit > 0 ? 'Could be ' + couldBe(b.merit) + '.' : 'Finish a task to start saving.' }),
+    b.saved > 0 ? h('div', { class: 'small', style: 'color:var(--cash);font-weight:600', text: '🔒 ' + money(b.saved) + ' locked in savings' }) : null,
     b.held ? h('div', { class: 'small', style: 'color:var(--warn)', text: b.held + ' Merit on hold for a request' }) : null);
 }
+function stepper(main, sub, n, max, onStep) {
+  return h('div', { class: 'between', style: 'gap:10px' },
+    h('button', { class: 'btn ghost', 'aria-label': 'Less', style: 'width:52px;min-height:52px;font-size:22px', disabled: n <= 1, onclick: () => onStep(-1) }, '−'),
+    h('div', { style: 'flex:1;text-align:center' }, h('div', { style: 'font-family:var(--head);font-size:24px;font-weight:700', text: main }), h('div', { class: 'small muted', text: sub })),
+    h('button', { class: 'btn ghost', 'aria-label': 'More', style: 'width:52px;min-height:52px;font-size:22px', disabled: n >= max, onclick: () => onStep(1) }, '+'));
+}
 function withdrawCard(kid) {
-  const b = bank(kid), W = CTX.wd;
+  const b = bank(kid), W = CTX.wd, g = get_goal(kid);
   const card = h('div', { class: 'card stack', id: 'withdraw' });
   if (!W) {
     card.append(h('b', { text: 'What do you want to do with your Merit?' }),
-      h('div', { class: 'row' }, WITHDRAW.map(w => h('button', { class: 'btn ghost', style: 'flex:1;min-height:84px', disabled: b.merit < w.unit(), onclick: () => { CTX.wd = { to: w.id, n: 1 }; render(); } },
-        h('span', { style: 'display:flex;flex-direction:column;align-items:center;gap:2px' }, h('span', { style: 'font-size:24px', text: w.icon }), h('b', { text: w.label }), h('span', { class: 'small muted', text: b.merit < w.unit() ? (w.unit() - b.merit) + ' more Merit' : 'up to ' + swapAmt(w.id, Math.floor(b.merit / w.unit()) * w.get).replace(' screen time', '') }))))),
-      h('div', { class: 'small muted', text: 'Or keep saving. Merit never runs out.' }));
+      h('div', { class: 'stack', style: 'gap:8px' }, WITHDRAW.map(w => { const can = b.merit >= w.unit(), up = swapAmt(w.id, Math.floor(b.merit / w.unit()) * w.get).replace(' screen time', '').replace(' in savings', '');
+        return h('button', { class: 'btn ghost', style: 'min-height:64px;justify-content:flex-start;text-align:left' + (w.id === 'save' ? ';border-color:var(--cash)' : ''), disabled: !can, onclick: () => { CTX.wd = { to: w.id, n: 1 }; render(); } },
+          h('span', { style: 'display:flex;align-items:center;gap:12px;width:100%' }, h('span', { style: 'font-size:26px', text: w.icon }),
+            h('span', { style: 'flex:1;display:flex;flex-direction:column' }, h('b', { text: w.id === 'save' && g ? 'Save for ' + g.title : w.label }), h('span', { class: 'small muted', text: w.id === 'save' ? (g ? 'locked in toward your goal' : 'locked in for something big') : w.sub })),
+            h('span', { class: 'small muted', style: 'white-space:nowrap', text: can ? 'up to ' + up : (w.unit() - b.merit) + ' more' }))); })),
+      h('div', { class: 'small muted', text: 'Or keep it in the bank. Merit never runs out.' }));
     return card;
   }
   const w = wOpt(W.to), max = Math.floor(b.merit / w.unit()); W.n = Math.max(1, Math.min(W.n, max));
-  const give = w.unit() * W.n, get = w.get * W.n, step = d => { W.n = Math.max(1, Math.min(max, W.n + d)); render(); };
-  const g = get_goal(kid), left = b.merit - give;
-  card.append(h('div', { class: 'between' }, h('b', { text: w.icon + ' ' + w.label + ' · how much?' }), h('button', { class: 'btn link', onclick: () => { CTX.wd = null; render(); } }, 'Back')),
-    h('div', { class: 'between', style: 'gap:10px' },
-      h('button', { class: 'btn ghost', 'aria-label': 'Less', style: 'width:52px;min-height:52px;font-size:22px', disabled: W.n <= 1, onclick: () => step(-1) }, '−'),
-      h('div', { style: 'flex:1;text-align:center' }, h('div', { style: 'font-family:var(--head);font-size:24px;font-weight:700', text: swapAmt(w.id, get).replace(' screen time', '') }), h('div', { class: 'small muted', text: 'for ' + give + ' Merit' })),
-      h('button', { class: 'btn ghost', 'aria-label': 'More', style: 'width:52px;min-height:52px;font-size:22px', disabled: W.n >= max, onclick: () => step(1) }, '+')),
-    h('div', { class: 'small', text: 'You’d still have ' + left + ' Merit in the bank.' + (g && w.id !== 'usd' && left * 100 / settings().meritPerDollar + b.cents < g.cents ? ' Your ' + g.title + ' goal would wait a little longer.' : '') }),
-    h('button', { class: 'btn big', onclick: () => askWithdraw(kid, w.id, W.n) }, 'Ask Mom or Dad'),
-    h('div', { class: 'small muted', text: 'Your Merit is held while they decide. If it’s not this time, it goes right back in your bank.' }));
+  const give = w.unit() * W.n, get = w.get * W.n, step = d => { W.n = Math.max(1, Math.min(max, W.n + d)); render(); }, left = b.merit - give;
+  card.append(h('div', { class: 'between' }, h('b', { text: w.icon + ' ' + (w.id === 'save' ? 'Savings' : w.label) + ' · how much?' }), h('button', { class: 'btn link', onclick: () => { CTX.wd = null; render(); } }, 'Back')));
+  if (w.id === 'screen') {
+    card.append(stepper(mins(get), 'for ' + give + ' Merit', W.n, max, step),
+      h('div', { class: 'small', text: perMinute() + ' Merit a minute · 30 min is about one show. Your ' + b.merit + ' Merit could be up to ' + mins(Math.floor(b.merit / w.unit()) * 30) + '.' }));
+  } else card.append(stepper(money(get), 'for ' + give + ' Merit', W.n, max, step));
+  if (w.id === 'usd') {
+    W.for = W.for || '';
+    card.append(h('div', { class: 'small muted', text: 'What’s it for?' }),
+      h('div', { class: 'chips' }, CASH_FOR.map(f => h('button', { class: 'chip' + ((W.for === f || (f === 'Something else' && W.other)) ? ' on' : ''), onclick: () => { W.other = f === 'Something else'; W.for = W.other ? '' : f; render(); } }, f))));
+    if (W.other) card.appendChild(h('input', { class: 'f', placeholder: 'What will you buy?', value: W.for, oninput: e => { W.for = e.target.value; } }));
+  }
+  if (w.id === 'save') {
+    const after = b.saved + get;
+    card.appendChild(h('div', { class: 'small', style: 'font-weight:600;color:var(--cash)', text: g ? 'Your savings would be ' + money(after) + ' of ' + money(g.cents) + ' for ' + g.title + ' (' + Math.min(100, Math.floor(after / g.cents * 100)) + '%).' : 'Your savings would be ' + money(after) + '. Set a goal so you can watch it grow.' }));
+  }
+  card.append(h('div', { class: 'small', text: 'You’d still have ' + left + ' Merit in the bank.' + (g && w.id === 'screen' ? ' Saving instead gets you closer to ' + g.title + '.' : '') }),
+    h('button', { class: 'btn big' + (w.id === 'save' ? ' good' : ''), onclick: () => { if (w.id === 'usd' && !(W.for || '').trim()) { toast('Pick what it’s for first'); return; } askWithdraw(kid, w.id, W.n, w.id === 'usd' ? W.for.trim() : null); } }, w.ask ? 'Ask Mom or Dad' : 'Lock it in savings'),
+    h('div', { class: 'small muted', text: w.ask ? 'Your Merit is held while they decide. If it’s not this time, it goes right back in your bank.' : 'Savings stay locked for your goal. Taking money out early needs Mom or Dad.' }));
   return card;
 }
 function requestsCard(kid) {   // her waiting requests, and answers from the last 7 days
-  const since = Date.now() - 7 * 864e5, rs = all('swap').filter(s => s.kid === kid && s.from === 'merit' && (s.status === 'asked' || ((s.status === 'ok' || s.status === 'no') && (s.answeredAt || 0) > since))).sort((a, c) => c.at - a.at);
+  const since = Date.now() - 7 * 864e5, rs = all('swap').filter(s => s.kid === kid && (s.from === 'merit' || s.from === 'save') && s.to !== 'save' && (s.status === 'asked' || ((s.status === 'ok' || s.status === 'no') && (s.answeredAt || 0) > since))).sort((a, c) => c.at - a.at);
   if (!rs.length) return null;
   const l = h('div', { class: 'list' });
-  rs.forEach(s => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: swapAmt(s.to, s.get) + ' · ' + s.give + ' Merit' }),
-    h('span', { text: s.status === 'asked' ? 'Waiting for Mom or Dad' : s.status === 'ok' ? 'Yes from ' + person(s.answeredBy).title : 'Not this time · back in your bank' + (s.why ? ' · “' + s.why + '”' : '') })),
-    s.status === 'asked' ? h('button', { class: 'btn link', onclick: () => { patch(s.id, { status: 'cancel' }); render(); toast('Cancelled · your Merit is back'); } }, 'Cancel') : h('span', { class: 'amt' + (s.status === 'ok' ? '' : ' dim'), text: s.status === 'ok' ? '✓' : '↩' }))));
+  rs.forEach(s => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: (s.from === 'save' ? money(s.give) + ' from savings' : swapAmt(s.to, s.get) + ' · ' + s.give + ' Merit') + (s.for ? ' · ' + s.for : '') }),
+    h('span', { text: s.status === 'asked' ? 'Waiting for Mom or Dad' : s.status === 'ok' ? 'Yes from ' + person(s.answeredBy).title : 'Not this time · back in your ' + (s.from === 'save' ? 'savings' : 'bank') + (s.why ? ' · “' + s.why + '”' : '') })),
+    s.status === 'asked' ? h('button', { class: 'btn link', onclick: () => { patch(s.id, { status: 'cancel' }); render(); toast('Cancelled'); } }, 'Cancel') : h('span', { class: 'amt' + (s.status === 'ok' ? '' : ' dim'), text: s.status === 'ok' ? '✓' : '↩' }))));
   return h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'eyebrow', text: 'Your requests' }), l);
 }
-function walletCard(kid) {   // cash and screen time she was given: use it, or put it back in the bank
+function walletCard(kid) {   // cash and screen time she was given: use it, save it, or put it back in the bank
   const b = bank(kid), rows = [];
-  if (b.cents >= 100) rows.push(['usd', money(b.cents) + ' cash', 'Ask Mom or Dad when you want it']);
-  if (b.screen >= 30) rows.push(['screen', mins(b.screen) + ' screen time', 'Book a weekend window below']);
+  if (b.cents >= 100) rows.push(h('div', { class: 'between', style: 'gap:8px;flex-wrap:wrap' }, h('span', null, h('b', { text: money(b.cents) + ' cash' }), h('div', { class: 'small muted', text: 'Ask Mom or Dad when you want it' })),
+    h('span', { class: 'row', style: 'gap:6px' }, h('button', { class: 'btn ghost', style: 'white-space:nowrap;border-color:var(--cash)', onclick: () => cashToSavings(kid, 100) }, 'Save $1'), h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'usd', 1) }, 'Back to Merit'))));
+  if (b.screen >= 30) rows.push(h('div', { class: 'between', style: 'gap:8px' }, h('span', null, h('b', { text: mins(b.screen) + ' screen time' }), h('div', { class: 'small muted', text: 'Book a weekend window below' })),
+    h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'screen', 1) }, 'Put 30 min back')));
   if (!rows.length) return null;
-  return h('div', { class: 'card stack', style: 'gap:8px' }, h('b', { text: 'Yours to use' }),
-    ...rows.map(([k, t, sub]) => h('div', { class: 'between', style: 'gap:8px' }, h('span', null, h('b', { text: t }), h('div', { class: 'small muted', text: sub })),
-      h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, k, 1) }, 'Put ' + wOpt(k).step + ' back'))),
-    h('div', { class: 'small muted', text: 'Putting it back turns it into Merit again at the same rate.' }));
+  return h('div', { class: 'card stack', style: 'gap:10px' }, h('b', { text: 'Yours to use' }), ...rows, h('div', { class: 'small muted', text: 'Back to Merit turns it into Merit again at the same rate.' }));
 }
-// Saving for a goal (Chris: "praise and encourage her saving for cash toward specific goals and desires")
-function get_goal(kid) { return get('goal_' + kid); }
-function goalCents(kid) { const b = bank(kid); return Math.max(0, b.cents) + Math.floor(Math.max(0, b.merit) * 100 / settings().meritPerDollar); }   // cash + what her Merit is worth in cash
+// Saving for a goal (Chris: "praise and encourage her saving for cash toward specific goals and desires"; "put towards the savings for the big goal … lock that in")
+function get_goal(kid) { const g = get('goal_' + kid); return g && !g.done ? g : null; }
+function goalCents(kid) { return Math.max(0, bank(kid).saved); }   // only what she has locked in savings
 const GOAL_STEPS = [25, 50, 75, 100];
 function goalPraise(pct, title) {
   return pct >= 100 ? 'You did it. You saved enough for ' + title + '. That took patience.' :
     pct >= 75 ? 'Three quarters there. The finish line is close.' :
     pct >= 50 ? 'Halfway to ' + title + '. Saving is working.' :
-    pct >= 25 ? 'A quarter of the way. Every task adds up.' : 'Every Merit you keep gets you closer.';
+    pct >= 25 ? 'A quarter of the way. Every dollar you lock in counts.' : pct > 0 ? 'You’ve started. That’s the hardest part.' : 'Lock in your first dollar and watch it grow.';
 }
-function goalPace(kid, need) {   // weeks to go at her average of the last 4 weeks
-  const wk = AZ.weekKey(AZ.today()); let sum = 0;
-  bank(kid).lines.forEach(l => { if (l.kind === 'merit' && l.amt > 0 && !l.wait && !/^Put back|^Added/.test(l.label) && l.at && AZ.weekKey(AZ.dateKey(l.at)) < wk && AZ.dateKey(l.at) >= AZ.addDays(wk, -28)) sum += l.amt; });
-  const perWeekCents = sum / 4 * 100 / settings().meritPerDollar; return perWeekCents > 0 ? Math.ceil(need / perWeekCents) : null;
+function goalPace(kid, need) {   // weeks to go at the pace she has saved over the last 4 weeks
+  const since = AZ.addDays(AZ.weekKey(AZ.today()), -28); let sum = 0;
+  all('swap').forEach(s => { if (s.kid === kid && s.to === 'save' && s.status === 'ok' && s.date >= since) sum += s.get; });
+  return sum > 0 ? Math.ceil(need / (sum / 4)) : null;
 }
 function goalCard(kid) {
-  const g = get_goal(kid);
-  if (!g) return h('button', { class: 'card stack', style: 'border:1.5px dashed var(--cash);text-align:left;gap:4px', onclick: () => editGoal(kid) },
-    h('b', { text: '🎯 Saving for something?' }), h('div', { class: 'small muted', text: 'Name it and the price. Your Merit and cash count toward it.' }));
+  const g = get_goal(kid), b = bank(kid);
+  const last = get('goal_' + kid), won = last && last.done && Date.now() - last.doneAt < 14 * 864e5;
+  if (!g) return h('div', { class: 'card stack', style: 'border:1.5px dashed var(--cash);gap:6px' },
+    won ? h('div', { style: 'font-weight:700;color:var(--cash)', text: '🎉 You saved up for ' + last.title + '. That took patience.' }) : null,
+    h('b', { text: won ? '🎯 What’s next?' : '🎯 Saving for something big?' }), h('div', { class: 'small muted', text: 'Name it and the price. Lock Merit or cash into savings and watch it fill up.' }),
+    b.saved > 0 ? h('div', { class: 'small', style: 'color:var(--cash);font-weight:600', text: '🔒 ' + money(b.saved) + ' already in savings' }) : null,
+    h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => editGoal(kid) }, 'Set a goal'));
   const have = goalCents(kid), pct = Math.min(100, Math.floor(have / g.cents * 100)), need = Math.max(0, g.cents - have), wks = need ? goalPace(kid, need) : 0;
-  const card = h('button', { class: 'card stack', style: 'border:0;text-align:left;gap:8px', onclick: () => editGoal(kid) },
-    h('div', { class: 'between' }, h('b', { text: '🎯 ' + g.title }), h('span', { class: 'muted', style: 'white-space:nowrap', text: money(have) + ' / ' + money(g.cents) })),
-    h('div', { class: 'bar', style: 'position:relative' }, h('i', { style: 'width:' + pct + '%;background:var(--cash)' })),
+  const card = h('div', { class: 'card stack', id: 'goal', style: 'gap:8px' },
+    h('div', { class: 'between' }, h('button', { class: 'btn link', style: 'padding:0;font-size:16px;color:inherit', onclick: () => editGoal(kid) }, h('b', { text: '🎯 ' + g.title })), h('span', { class: 'muted', style: 'white-space:nowrap', text: '🔒 ' + money(have) + ' / ' + money(g.cents) })),
+    h('div', { class: 'bar' }, h('i', { style: 'width:' + pct + '%;background:var(--cash)' })),
     h('div', { class: 'between small muted' }, ...GOAL_STEPS.map(p => h('span', { style: pct >= p ? 'color:var(--cash);font-weight:700' : '', text: (pct >= p ? '★ ' : '') + p + '%' }))),
     h('div', { style: 'font-weight:600', text: goalPraise(pct, g.title) }),
-    h('div', { class: 'small muted', text: pct >= 100 ? 'Ask Mom or Dad to withdraw it as cash.' : money(need) + ' to go (' + Math.ceil(need * settings().meritPerDollar / 100) + ' Merit)' + (wks ? ' · about ' + plural(wks, 'week') + ' at your pace' : '') }));
+    h('div', { class: 'small muted', text: pct >= 100 ? 'Ask Mom or Dad to use your savings for it.' : money(need) + ' to go (' + Math.ceil(need * settings().meritPerDollar / 100) + ' Merit)' + (wks ? ' · about ' + plural(wks, 'week') + ' at the pace you’ve been saving' : '') }));
+  if (pct >= 100) card.appendChild(h('button', { class: 'btn big good', disabled: b.heldSaved > 0, onclick: () => askFromSavings(kid, g.cents, g.title) }, b.heldSaved ? 'Asked · waiting for Mom or Dad' : 'Use my savings for ' + g.title));
+  else if (b.merit >= settings().meritPerDollar) card.appendChild(h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => { CTX.wd = { to: 'save', n: 1 }; render(); setTimeout(() => { const w = document.getElementById('withdraw'); if (w) w.scrollIntoView({ block: 'center' }); }, 0); } }, 'Add to savings'));
+  if (b.saved > 0 && pct < 100) card.appendChild(h('button', { class: 'btn link', style: 'align-self:center', onclick: () => sheet('Take money out early?', (body, close) => {
+    let n = 1; const max = Math.floor(b.saved / 100), why = h('input', { class: 'f', placeholder: 'What do you need it for?' }), box = h('div');
+    const draw = () => { clear(box).appendChild(stepper(money(n * 100), 'from your ' + money(b.saved) + ' savings', n, max, d => { n = Math.max(1, Math.min(max, n + d)); draw(); })); };
+    draw(); body.append(h('div', { class: 'small muted', text: 'Savings are for ' + g.title + '. Taking some out early needs Mom or Dad.' }), box, why,
+      h('button', { class: 'btn big', onclick: () => { if (!why.value.trim()) { toast('Say what it’s for first'); return; } askFromSavings(kid, n * 100, why.value.trim()); close(); } }, 'Ask Mom or Dad'));
+  }) }, 'Need some early?'));
   return card;
 }
 function goalMilestone(kid) {   // a one-time cheer on Today when she passes 25 / 50 / 75 / 100%
@@ -1110,11 +1155,11 @@ function bookScreen(kid, have) {
   });
 }
 function editGoal(kid) {
-  const g = get('goal_' + kid) || {};
+  const g = get_goal(kid) || {};
   sheet('Savings goal', (b, close) => {
     const t = h('input', { class: 'f', value: g.title || '', placeholder: 'Wireless earbuds' }), c = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: g.cents ? g.cents / 100 : '', placeholder: '45' });
     b.append(h('label', { class: 'f' }, 'What are you saving for?', t), h('label', { class: 'f' }, 'How much? ($)', c));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { const cents = Math.round(parseFloat(c.value) * 100); if (!t.value.trim() || !cents) { toast('Name and amount first'); return; } put({ id: 'goal_' + kid, type: 'goal', kid, title: t.value.trim(), cents }); close(); render(); } }, 'Save'));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { const cents = Math.round(parseFloat(c.value) * 100); if (!t.value.trim() || !cents) { toast('Name and amount first'); return; } put({ id: 'goal_' + kid, type: 'goal', kid, title: t.value.trim(), cents, done: false }); close(); render(); } }, 'Save'));
     if (g.title) b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { del('goal_' + kid); close(); render(); } }, 'Remove goal'));
   });
 }
@@ -1198,10 +1243,10 @@ function passedDecision(r) {   // back to the parents: offer it to either girl (
 function withdrawDecision(s) {   // yes, or not this time with a note (her Merit goes back in her bank)
   const why = h('input', { class: 'f', placeholder: 'Why not this time? (optional)' }), b = bank(s.kid), g = get_goal(s.kid);
   return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(s.kid) },
-    h('div', { class: 'small' }, swatch(s.kid), person(s.kid).name + ' wants to withdraw'), h('b', { style: 'font-size:16px', text: swapAmt(s.to, s.get) + ' · ' + s.give + ' Merit' }),
-    h('div', { class: 'small muted', text: 'She’d keep ' + b.merit + ' Merit in the bank' + (g ? ' · saving for ' + g.title + ' (' + Math.min(100, Math.floor(goalCents(s.kid) / g.cents * 100)) + '%)' : '') }), why,
-    h('div', { class: 'row' }, h('button', { class: 'btn good', style: 'flex:1', onclick: () => { patch(s.id, { status: 'ok', answeredBy: me(), answeredAt: Date.now() }); render(); toast('Approved · ' + swapAmt(s.to, s.get) + ' for ' + person(s.kid).name); } }, 'Yes'),
-      h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { patch(s.id, { status: 'no', why: why.value.trim(), answeredBy: me(), answeredAt: Date.now() }); render(); toast('Back in her bank'); } }, 'Not this time')));
+    h('div', { class: 'small' }, swatch(s.kid), person(s.kid).name + (s.from === 'save' ? ' wants to take money out of savings' : ' wants to withdraw')), h('b', { style: 'font-size:16px', text: (s.from === 'save' ? money(s.give) + ' from savings' : swapAmt(s.to, s.get) + ' · ' + s.give + ' Merit') + (s.for ? ' · for ' + s.for : '') }),
+    h('div', { class: 'small muted', text: (s.from === 'save' ? 'She’d keep ' + money(b.saved) + ' in savings' : 'She’d keep ' + b.merit + ' Merit in the bank') + (g ? ' · saving for ' + g.title + ' (' + Math.min(100, Math.floor(goalCents(s.kid) / g.cents * 100)) + '%)' : '') }), why,
+    h('div', { class: 'row' }, h('button', { class: 'btn good', style: 'flex:1', onclick: () => { patch(s.id, { status: 'ok', answeredBy: me(), answeredAt: Date.now() }); { const gg = get_goal(s.kid); if (s.from === 'save' && gg && s.for === gg.title) patch(gg.id, { done: true, doneAt: Date.now() }); } render(); toast('Approved · ' + swapAmt(s.to, s.get) + ' for ' + person(s.kid).name); } }, 'Yes'),
+      h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { patch(s.id, { status: 'no', why: why.value.trim(), answeredBy: me(), answeredAt: Date.now() }); render(); toast(s.from === 'save' ? 'Back in her savings' : 'Back in her bank'); } }, 'Not this time')));
 }
 function skipDecision(r) {
   return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(r.kid) },
