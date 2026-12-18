@@ -180,7 +180,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // family Colors come from the Howler Pack
   ok(await p.evaluate(() => { localStorage.setItem('pack_data', JSON.stringify({ records: { member_river: { id: 'member_river', type: 'member', mid: 'river', house: 'Pink' } } })); syncColors(); return colorName('river') === 'Pink' && kidColor('river') === '#d44a8a' && colorName('sedona') === 'Violet'; }), 'River takes her Pack Color (Pink); Sedona keeps the Pack default (Violet)');
   await p.evaluate(() => go('family')); await p.waitForTimeout(100);
-  ok(await p.evaluate(() => [...document.querySelectorAll('.tile')].some(t => /River/.test(t.textContent) && getComputedStyle(t).borderTopColor === 'rgb(212, 74, 138)')), 'River\'s family tile wears her Color');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.famtile')].some(t => /River/.test(t.textContent) && getComputedStyle(t).borderTopColor === 'rgb(212, 74, 138)')), 'River\'s family tile wears her Color');
   // partial credit: Good / Partly / Not quite in Tonight's check
   await p.evaluate(() => { put({ id: 'qbed1', type: 'inst', kind: 'extra', kid: 'sedona', title: 'Make your bed', merit: 6, pay: 'merit', date: AZ.today(), status: 'done', finishedAt: Date.now(), earned: 6 }); go('check'); }); await p.waitForTimeout(150);
   await p.click('.item:has-text("Make your bed") button:has-text("Partly")'); await p.waitForTimeout(100);

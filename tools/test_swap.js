@@ -28,11 +28,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(/Waiting for Mom or Dad/.test(await txt()), 'her request shows as waiting');
   // parent says yes
   ok(await p.evaluate(() => needs().some(x => x.kind === 'withdraw')), 'parents see it in Needs you');
-  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('family'); }); await p.waitForTimeout(150);
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(150);
   await p.click('.card:has-text("wants to withdraw") button:has-text("Yes")'); await p.waitForTimeout(150);
   ok(JSON.stringify(await B()) === '[150,100,60,0]', 'approved: 1 h screen time is hers: ' + JSON.stringify(await B()));
   // a cash request, declined with a note → back in her bank
-  await p.evaluate(() => { askWithdraw('river', 'usd', 2); go('family'); }); await p.waitForTimeout(150);
+  await p.evaluate(() => { askWithdraw('river', 'usd', 2); go('check'); }); await p.waitForTimeout(150);
   await p.fill('.card:has-text("wants to withdraw") input', 'Let’s save it for the earbuds');
   await p.click('.card:has-text("wants to withdraw") button:has-text("Not this time")'); await p.waitForTimeout(150);
   ok(JSON.stringify(await B()) === '[150,100,60,0]', 'declined: the Merit is back in her bank');
@@ -68,7 +68,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => !all('swap').some(x => x.status === 'asked')), 'cash asks what it’s for first');
   await p.click('#withdraw .chip:has-text("Book fair")'); await p.click('#withdraw button:has-text("Ask Mom or Dad")'); await p.waitForTimeout(150);
   ok(await p.evaluate(() => all('swap').some(x => x.status === 'asked' && x.for === 'Book fair' && x.get === 200)), 'the request says it’s for the book fair');
-  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('family'); }); await p.waitForTimeout(150);
+  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(150);
   ok(/\$2 · 100 Merit · for Book fair/.test(await txt()), 'parents see what the cash is for');
   await p.click('.card:has-text("wants to withdraw") button:has-text("Yes")'); await p.waitForTimeout(100);
   // cash to savings, early withdrawal needs a parent, reaching the goal
@@ -80,7 +80,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => go('bank')); await p.waitForTimeout(150);
   ok(/You did it/.test(await txt()) && await p.locator('button:has-text("Use my savings for Earbuds")').count() === 1, 'at 100% she can ask to use her savings');
   await p.click('button:has-text("Use my savings for Earbuds")'); await p.waitForTimeout(100);
-  await p.evaluate(() => { const s = all('swap').find(x => x.status === 'asked'); Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('family'); }); await p.waitForTimeout(150);
+  await p.evaluate(() => { const s = all('swap').find(x => x.status === 'asked'); Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(150);
   await p.click('.card:has-text("out of savings") button:has-text("Yes")'); await p.waitForTimeout(100);
   await p.evaluate(() => { Local.set('me', 'river'); PARENT_UNLOCKED = false; go('bank'); }); await p.waitForTimeout(150);
   ok(/You saved up for Earbuds/.test(await txt()) && /What’s next/.test(await txt()), 'the goal is reached and celebrated');
