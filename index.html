@@ -38,6 +38,8 @@ h1{font-size:28px} h2{font-size:20px}
 .list{background:var(--card);border-radius:var(--r);display:flex;flex-direction:column}
 .item{display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%;min-height:52px}
 .item:last-child{border-bottom:0}
+.swipe{position:relative;overflow:hidden;border-bottom:1px solid var(--line)} .swipe:last-child{border-bottom:0} .swipe>.item{position:relative;background:var(--card);border-bottom:0}
+.swipe-bg{position:absolute;inset:0;display:flex;align-items:center;padding-left:18px;background:#FDECEC;color:var(--bad);font-weight:800} .swipe.arm .swipe-bg{background:var(--bad);color:#fff}
 .item.late{background:#FDECEC;box-shadow:inset 4px 0 0 var(--bad)} .item.soon{background:#FFF4DC;box-shadow:inset 4px 0 0 var(--warn)}
 .item .t .flag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;border-radius:999px;padding:2px 7px;margin:0 6px 0 0;vertical-align:2px;line-height:1.4} .item .t .flag.late{background:var(--bad);color:#fff} .item .t .flag.soon{background:#FFE2A0;color:#5C3A00}
 .item .t{flex:1;min-width:0}
@@ -197,7 +199,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v26 · every task: Done or Ask to skip';
+const APP_VERSION = 'v27 · swipe right: didn’t do';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -485,7 +487,7 @@ function listFor(kid, date) {
   all('inst').forEach(r => {
     if (seen.has(r.id) || r.kind === 'routine' || r.kind === 'weekly' || !forKid(r, kid) || gone(r)) return;
     if (r.date === date) { out.push(r); return; }
-    if (r.date < date && !isDone(r) && r.status !== 'rejected' && !excused(r) && !expired(r, date)) out.push(Object.assign({ carried: true }, r));
+    if (r.date < date && !isDone(r) && r.status !== 'rejected' && !excused(r) && !missed(r) && !expired(r, date)) out.push(Object.assign({ carried: true }, r));
     else if (r.date < date && isDone(r) && r.finishedAt && AZ.dateKey(r.finishedAt) === date) out.push(r);
   });
   return out;
@@ -510,10 +512,11 @@ function payKind(r) { return r.pay === 'usd' ? 'usd' : 'merit'; }
 function fmtPay(r, amt) { return payKind(r) === 'usd' ? money(amt) : '+' + amt; }
 function counts(r) { return isDone(r) && !(r.signoff && !r.signed) && !(r.claimed && !r.verified); }   // "I did it without the app" waits for a parent
 function excused(r) { return r.status === 'excused'; }
+function missed(r) { return r.status === 'missed'; }   // a parent marked it “didn't do” (Chris, Dec 18, 2026: swipe right on Tonight)
 function gone(r) { return r.status === 'passed' || r.status === 'dropped'; }   // she passed on it (it went back to the parents) or a parent dropped it
 // Passing (Chris, Dec 17, 2026): a girl may pass on an Extra (it goes back to the parents) or ask to skip a routine (counts only if a parent says yes). Owed tasks can't be passed.
 function canPass(r) { return r.kind === 'extra' && !r.owed && !isDone(r) && r.status !== 'started'; }
-function canAskSkip(r) { return (r.kind === 'routine' || r.kind === 'weekly') && !isDone(r) && !excused(r) && r.status !== 'skipask'; }
+function canAskSkip(r) { return (r.kind === 'routine' || r.kind === 'weekly') && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask'; }
 function passSheet(r, kid) {
   const skip = !canPass(r);
   sheet(skip ? 'Ask to skip: ' + r.title : 'Pass on: ' + r.title, (b, close) => {
@@ -692,7 +695,7 @@ function applyAuto(kid) {
 // ───────────────────────── Next up: parent-sent first, then soonest due, then the bigger reward
 function dueMin(r) { if (r.by) return toMin(r.by); if (r.steps && r.steps.length) return toMin(AZ._hm.format(new Date(r.steps[0].at))); return slotOf(r.slot).end; }
 function nextUp(list) {
-  const open = list.filter(r => !isDone(r) && r.status !== 'rejected' && !excused(r) && !r.auto && !expired(r));
+  const open = list.filter(r => !isDone(r) && r.status !== 'rejected' && !excused(r) && !missed(r) && !r.auto && !expired(r));
   const rank = r => (r.status === 'started' ? 0 : r.sent ? 1 : r.carried ? 2 : 3);
   open.sort((a, b) => rank(a) - rank(b) || dueMin(a) - dueMin(b) || payNow(b) - payNow(a));
   return open;
@@ -845,7 +848,7 @@ KID_VIEWS.today = function (app) {
   const ox = openExtras(kid);
   if (ox.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open extras · first to take it' })); ox.forEach(r => col.appendChild(extraCard(r, kid))); }
   // The rest, grouped by when
-  const rest = list.filter(r => r !== nx && !isDone(r) && r.status !== 'rejected' && !excused(r) && !expired(r));
+  const rest = list.filter(r => r !== nx && !isDone(r) && r.status !== 'rejected' && !excused(r) && !missed(r) && !expired(r));
   const first = rest.filter(r => urgency(r)).sort((a, c) => (urgency(a) === 'late' ? 0 : 1) - (urgency(c) === 'late' ? 0 : 1) || deadlineAt(a) - deadlineAt(c));   // timely ones on top, tagged (Chris, Dec 17, 2026)
   if (first.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Do these first' })); const l = h('div', { class: 'list' }); first.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l); }
   const later = rest.filter(r => !urgency(r)), weekly = later.filter(r => r.kind === 'weekly'), daily = later.filter(r => r.kind !== 'weekly');
@@ -857,6 +860,7 @@ KID_VIEWS.today = function (app) {
     const l = h('div', { class: 'list' }); items.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l);
     if (jar) l.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'item', href: '../wonder-jar/?kid=' + kid, style: 'text-decoration:none;color:inherit' }, h('span', { class: 'dot' }), h('span', { class: 't' }, h('b', { text: "Tonight's happy thought" }), h('span', { text: 'Wonder Jar · just for you' })), h('span', { class: 'amt dim', text: '›' })));
   });
+  { const nope = list.filter(missed); if (nope.length) col.appendChild(h('div', { class: 'small muted', style: 'padding:0 4px', text: 'Marked didn’t do today: ' + nope.map(r => r.title).join(', ') + '. Talk to ' + person(nope[0].missedBy).title + ' if that’s not right.' })); }
   if (weekly.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'This week' })); const l = h('div', { class: 'list' }); weekly.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l); }
   const done = list.filter(isDone);
   if (done.length) {
@@ -1497,6 +1501,7 @@ function parentTaskSheet(r) {
     const why = h('input', { class: 'f', placeholder: 'Sick, away, school event…' });
     b.append(h('div', { class: 'eyebrow', style: 'padding:0', text: 'Or' }), h('label', { class: 'f' }, 'Excuse it today', why),
       h('button', { class: 'btn ghost big', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { status: 'excused', why: why.value.trim() || null, excusedBy: me() })); close(); render(); toast('Excused · it won’t count as missed'); } }, 'Excuse it'),
+      h('button', { class: 'btn ghost big', style: 'color:var(--bad)', onclick: () => { close(); markMissed(r); } }, '✕ Didn’t do today'),
       h('button', { class: 'btn ghost big', onclick: () => { close(); boostSheet(r); } }, 'Add a note or raise what it’s worth'));
   });
 }
@@ -1600,7 +1605,8 @@ PARENT_VIEWS.check = function (app) {
   KIDS.forEach(k => {
     const list = listFor(k.id, today), doneT = list.filter(r => isDone(r) && r.finishedAt && AZ.dateKey(r.finishedAt) === today).sort((a, c) => c.finishedAt - a.finishedAt);
     const URANK = { late: 0, soon: 1 }, ur = r => URANK[urgency(r)] ?? 2;
-    const todo = list.filter(r => !isDone(r) && !excused(r) && !gone(r)).sort((a, c) => ur(a) - ur(c) || slotIdx(a) - slotIdx(c) || dueMin(a) - dueMin(c));   // late, then due soon, then the rest (Chris, Dec 17, 2026)
+    const nope = list.filter(missed);
+    const todo = list.filter(r => !isDone(r) && !excused(r) && !gone(r) && !missed(r)).sort((a, c) => ur(a) - ur(c) || slotIdx(a) - slotIdx(c) || dueMin(a) - dueMin(c));   // late, then due soon, then the rest (Chris, Dec 17, 2026)
     col.appendChild(h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + doneT.length + ' done · ' + todo.length + ' to go' + (todo.filter(r => urgency(r) === 'late').length ? ' · ' + todo.filter(r => urgency(r) === 'late').length + ' late' : '')));
     col.appendChild(phoneLine(k.id));
     const l = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) });
@@ -1609,10 +1615,16 @@ PARENT_VIEWS.check = function (app) {
     col.appendChild(l);
     if (todo.length) {
       const showAll = CHK_ALL[k.id], tl = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) + ';opacity:.95' });
-      col.appendChild(h('div', { class: 'small muted', style: 'padding:2px 4px', text: 'Still to do' }));
-      (showAll ? todo : todo.slice(0, 5)).forEach(r => tl.appendChild(todoRow(r)));
+      col.appendChild(h('div', { class: 'between small muted', style: 'padding:2px 4px' }, h('span', { text: 'Still to do' }), h('span', { text: 'swipe right → didn’t do' })));
+      (showAll ? todo : todo.slice(0, 5)).forEach(r => tl.appendChild(swipeRight(todoRow(r), '✕ Didn’t do', () => markMissed(r))));
       if (todo.length > 5) tl.appendChild(h('button', { class: 'item', style: 'justify-content:center;color:var(--ac);font-weight:700', onclick: () => { CHK_ALL[k.id] = !showAll; render(); } }, showAll ? 'Show less' : 'Show all ' + todo.length));
       col.appendChild(tl);
+    }
+    if (nope.length) {
+      const nl = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) + ';opacity:.85' });
+      nope.forEach(r => nl.appendChild(h('div', { class: 'item' }, h('span', { class: 'dot', style: 'border-color:var(--bad);color:var(--bad);display:flex;align-items:center;justify-content:center;font-weight:800', text: '✕' }), h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: 'Didn’t do · ' + person(r.missedBy).title })), h('button', { class: 'btn link', onclick: () => unMiss(r) }, 'Undo'))));
+      col.appendChild(h('div', { class: 'small muted', style: 'padding:2px 4px', text: 'Didn’t do · ' + nope.length }));
+      col.appendChild(nl);
     }
     const owed = bank(k.id).cents;
     if (owed > 0) col.appendChild(h('div', { class: 'between card', style: 'background:var(--cash-bg)' }, h('span', null, 'You owe ' + k.name + ' ', h('b', { text: money(owed) })), h('button', { class: 'btn cashb', onclick: () => payoutSheet(k.id, owed) }, 'Mark paid')));
@@ -1641,10 +1653,30 @@ function deadlineAt(r) {
   const e = slotOf(r.slot).end; return AZ.at(r.date, String(Math.floor(e / 60)).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0'));
 }
 function urgency(r) {
-  if (isDone(r) || excused(r) || r.status === 'skipask') return null;
+  if (isDone(r) || excused(r) || missed(r) || r.status === 'skipask') return null;
   if (r.kind !== 'weekly' && (r.carried || r.date < AZ.today())) return 'late';   // a weekly task's cycle starts on an earlier day; only its due day counts
   const left = deadlineAt(r) - AZ.now();
   return left < 0 ? 'late' : left <= SOON_MIN * 60000 ? 'soon' : null;
+}
+function markMissed(r) {
+  patch(r.id, Object.assign({}, stripVirtual(r), { status: 'missed', missedBy: me(), missedAt: Date.now() })); render();
+  toast(r.title + ' · didn’t do', { label: 'Undo', run: () => unMiss(r) });
+}
+function unMiss(r) { const x = Object.assign({}, stripVirtual(get(r.id) || r)); ['missedBy', 'missedAt'].forEach(k => delete x[k]); x.status = 'open'; put(x); render(); }
+// Swipe a row right to act on it (Chris, Dec 18, 2026: "Maybe I can swipe right for didn't do"). A drag that starts sideways moves the row;
+// past 90 px it fires, otherwise it snaps back. A tap still opens the row; a tap right after a swipe is ignored.
+function swipeRight(row, label, onSwipe) {
+  const wrap = h('div', { class: 'swipe' }, h('div', { class: 'swipe-bg', 'aria-hidden': 'true' }, label), row);
+  let x0 = 0, y0 = 0, dx = 0, on = false, live = false, at = 0;
+  row.style.touchAction = 'pan-y';
+  row.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; on = true; live = false; });
+  row.addEventListener('pointermove', e => { if (!on) return; const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!live) { if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { on = false; return; } if (mx > 10) { live = true; try { row.setPointerCapture(e.pointerId); } catch (er) { } } }
+    if (live) { dx = Math.max(0, mx); row.style.transform = 'translateX(' + dx + 'px)'; wrap.classList.toggle('arm', dx > 90); } });
+  const end = () => { if (!on) return; on = false; if (live) { at = Date.now(); row.style.transition = 'transform .15s'; row.style.transform = ''; setTimeout(() => { row.style.transition = ''; }, 160); if (dx > 90) onSwipe(); } wrap.classList.remove('arm'); };
+  row.addEventListener('pointerup', end); row.addEventListener('pointercancel', end);
+  row.addEventListener('click', e => { if (Date.now() - at < 400) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  return wrap;
 }
 function todoRow(r) {
   const meta = [], u = urgency(r);
@@ -1811,6 +1843,7 @@ function weekRows(kid, wk, end) {
 function statusOf(r) {
   if (excused(r)) return 'Excused' + (r.why ? ': ' + r.why : '');
   if (r.status === 'rejected') return 'Sent back';
+  if (missed(r)) return 'Didn’t do · marked by ' + person(r.missedBy).title;
   if (r.status === 'skipask') return 'Asked to skip: ' + (r.skipWhy || '') + ' · waiting';
   if (r.status === 'passed') return 'Passed' + (r.passWhy ? ': ' + r.passWhy : '');
   if (!isDone(r)) return r.kind === 'routine' && r.date < AZ.today() ? 'Missed' : 'Not done yet';
