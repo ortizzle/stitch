@@ -292,7 +292,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v33 · price steps can run into tomorrow';
+const APP_VERSION = 'v34 · earlier notes come back';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -557,6 +557,14 @@ function migrateV31() {   // fun names (Chris, Dec 18, 2026, like his "hair snat
   ['floss', 'mouthwash'].forEach(id => { if (!DB.records['task_' + id]) put(Object.assign({ type: 'task' }, SEED_TASKS.find(t => t.id === id), { id: 'task_' + id, active: true })); });
   put({ id: 'seeded_v31', type: 'flag', at: Date.now() });
 }
+function migrateV34() {   // notes given before v28 (Partly, Not quite) had no note card; bring back the last 7 days' as notes she can see and answer (Chris, Dec 18, 2026). Tokens are untouched.
+  if (!get('seeded') || get('seeded_v34')) return;
+  const cut = Date.now() - 7 * 864e5;
+  all('inst').forEach(r => { if (r.fb) return; const when = r.updatedAt || 0; if (when < cut) return;
+    if (r.quality === 'partial') put(Object.assign({}, r, { fb: { kind: 'partial', text: r.partialWhy || '', by: r.verifiedBy || 'chris', at: when } }));
+    else if (r.redone && r.status === 'open' && r.note) put(Object.assign({}, r, { fb: { kind: 'redo', text: r.note, by: r.verifiedBy || 'chris', at: when } })); });
+  put({ id: 'seeded_v34', type: 'flag', at: Date.now() });
+}
 function migrateV32() {   // the chef emoji was the wrong one (Chris: the 👌 that means delicious)
   if (!get('seeded') || get('seeded_v32')) return;
   const t = get('task_bed'); if (t && t.title === 'Bed crisp 🧑‍🍳') put(Object.assign({}, t, { title: 'Bed crisp 👌' }));
@@ -573,7 +581,7 @@ function seedLibrary() {
   // Stamped "now", a phone that starts empty (joining, or storage that can't keep anything) re-seeded before it had pulled, and its
   // fresh defaults overwrote every parent's routine edits in the family Gist (Chris, Dec 17, 2026: "the hair routine … reverts").
   SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) DB.records['task_' + t.id] = Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true, updatedAt: 1 }); });
-  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28', 'seeded_v31', 'seeded_v32'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
+  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28', 'seeded_v31', 'seeded_v32', 'seeded_v34'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
   changed();
 }
 function tasks() { return all('task').filter(t => t.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)); }
@@ -2732,7 +2740,7 @@ async function boot() {
   if (!PREVIEW) {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); }
+    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); }
     accrueInterest(); driveCheck();
     render();
   }
@@ -2744,7 +2752,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
   const id = realMe(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-  if (await Sync.pull()) { migrateV31(); migrateV32(); if (!isParent(id)) applyAuto(id); }
+  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); if (!isParent(id)) applyAuto(id); }
   accrueInterest(); driveCheck();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();
