@@ -292,7 +292,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v32 · restore, a tidy Settings';
+const APP_VERSION = 'v33 · price steps can run into tomorrow';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1122,7 +1122,7 @@ function nextCard(r, kid) {
 }
 function stepsBar(r) {
   const now = Date.now(), wrap = h('div', { class: 'stack', style: 'gap:6px' }), bar = h('div', { class: 'steps' }), lab = h('div', { class: 'between small muted' });
-  r.steps.forEach((s, i) => { const past = now > s.at; bar.appendChild(h('i', { style: 'background:' + (past ? '#E1DCE8' : i === r.steps.findIndex(x => now <= x.at) ? 'var(--ac)' : 'color-mix(in srgb, var(--ac) 40%, white)') })); lab.appendChild(h('span', null, h('b', { text: fmtPay(r, s.amt) }), ' by ' + AZ.clock(s.at))); });
+  r.steps.forEach((s, i) => { const past = now > s.at; bar.appendChild(h('i', { style: 'background:' + (past ? '#E1DCE8' : i === r.steps.findIndex(x => now <= x.at) ? 'var(--ac)' : 'color-mix(in srgb, var(--ac) 40%, white)') })); lab.appendChild(h('span', null, h('b', { text: fmtPay(r, s.amt) }), ' by ' + whenStep(s.at))); });
   bar.appendChild(h('i', { style: 'flex:.6;background:#E1DCE8' })); lab.appendChild(h('span', { text: r.owed ? 'then still owed' : 'then gone' }));
   wrap.append(bar, lab); return wrap;
 }
@@ -1891,6 +1891,12 @@ function boostSheet(r) {
       h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r), { note: note.value.trim() || null, boost: amt === r.merit ? null : amt, sent: true, from: me() }); if (x.note && x.note !== (r.fb && r.fb.text)) giveFb(x, 'note', x.note); patch(r.id, x); close(); render(); toast('Sent to ' + person(r.kid).name); } }, 'Send to ' + person(r.kid).name));
   });
 }
+function stepDay(st) {   // which day a price step ends: today, tomorrow or later this week
+  const today = AZ.today(); st.d = st.d || today;
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => AZ.addDays(today, i));
+  return h('select', { class: 'f', style: 'flex:1;min-width:120px', 'aria-label': 'Day', onchange: e => { st.d = e.target.value; } }, days.map((d, i) => { const o = h('option', { value: d, text: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : AZ.dayName(d) }); if (d === st.d) o.selected = true; return o; }));
+}
+function whenStep(t) { const d = AZ.dateKey(t), today = AZ.today(); return AZ.clock(t) + (d === today ? '' : d === AZ.addDays(today, 1) ? ' tomorrow' : ' ' + AZ.dayName(d).slice(0, 3)); }
 function sendSheet(opts) {
   opts = opts || {};
   const f = { title: '', note: '', pay: 'merit', amt: 10, steps: false, s: [{ t: '', amt: 0 }, { t: '', amt: 0 }], owed: false, photo: false, est: null, who: opts.kid || 'sedona', slot: 'anytime' };
@@ -1907,8 +1913,8 @@ function sendSheet(opts) {
       body.appendChild(h('div', { class: 'row' }, h('b', { style: 'width:56px', text: 'Pay in' }), h('div', { class: 'seg', style: 'flex:1' }, h('button', { class: f.pay === 'merit' ? 'on' : '', onclick: () => { f.pay = 'merit'; f.amt = 10; draw(); } }, 'Tokens'), h('button', { class: f.pay === 'usd' ? 'on' : '', onclick: () => { f.pay = 'usd'; f.amt = 500; draw(); } }, 'Dollars'))));
       const unit = f.pay === 'usd' ? 100 : 5, show = a => f.pay === 'usd' ? money(a) : '+' + a;
       if (!f.steps) body.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn ghost', 'aria-label': 'Less', style: 'width:44px;padding:0', onclick: () => { f.amt = Math.max(0, f.amt - unit); draw(); } }, '−'), h('div', { style: 'flex:1;text-align:center;font-family:var(--head);font-size:28px;font-weight:700;color:' + (f.pay === 'usd' ? 'var(--cash)' : 'var(--merit)'), text: show(f.amt) }), h('button', { class: 'btn ghost', 'aria-label': 'More', style: 'width:44px;padding:0', onclick: () => { f.amt += unit; draw(); } }, '+')));
-      body.appendChild(h('button', { class: 'toggle' + (f.steps ? ' on' : ''), onclick: () => { f.steps = !f.steps; if (f.steps && !f.s[0].t) { const now = AZ.nowMin(); f.s = [{ t: hhmm(now + 60), amt: f.amt }, { t: hhmm(now + 120), amt: Math.round(f.amt / 2 / unit) * unit }]; } draw(); } }, 'The sooner, the more it pays', h('i')));
-      if (f.steps) f.s.forEach((st, i) => body.appendChild(h('div', { class: 'row' }, h('span', { class: 'small', style: 'width:64px', text: i ? 'then by' : 'Done by' }), h('input', { class: 'f', type: 'time', value: st.t, style: 'flex:1', onchange: e => { st.t = e.target.value; } }), h('input', { class: 'f', type: 'number', inputmode: 'decimal', style: 'width:96px', value: f.pay === 'usd' ? st.amt / 100 : st.amt, onchange: e => { st.amt = f.pay === 'usd' ? Math.round(parseFloat(e.target.value) * 100) : parseInt(e.target.value, 10) || 0; } }))));
+      body.appendChild(h('button', { class: 'toggle' + (f.steps ? ' on' : ''), onclick: () => { f.steps = !f.steps; if (f.steps && !f.s[0].t) { const now = AZ.nowMin(), at = m => ({ t: hhmm(m), d: m >= 1440 ? AZ.addDays(AZ.today(), 1) : AZ.today() }); f.s = [Object.assign(at(now + 60), { amt: f.amt }), Object.assign(at(now + 120), { amt: Math.round(f.amt / 2 / unit) * unit })]; } draw(); } }, 'The sooner, the more it pays', h('i')));
+      if (f.steps) f.s.forEach((st, i) => body.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' }, h('span', { class: 'small', style: 'width:100%', text: i ? 'Then by' : 'Done by' }), stepDay(st), h('input', { class: 'f', type: 'time', value: st.t, style: 'flex:1;min-width:96px', 'aria-label': 'Time', onchange: e => { st.t = e.target.value; } }), h('input', { class: 'f', type: 'number', inputmode: 'decimal', style: 'width:96px', value: f.pay === 'usd' ? st.amt / 100 : st.amt, onchange: e => { st.amt = f.pay === 'usd' ? Math.round(parseFloat(e.target.value) * 100) : parseInt(e.target.value, 10) || 0; } }))));
       if (f.steps) body.appendChild(h('div', { class: 'small muted', text: f.owed ? 'After the last step it pays nothing but stays on the list.' : 'After the last step it expires if nobody started it.' }));
       body.appendChild(h('div', { class: 'eyebrow', style: 'padding:0', text: 'About how long?' }));
       body.appendChild(h('div', { class: 'chips' }, [null, 10, 15, 30, 45, 60, 90].map(m => h('button', { class: 'chip' + (f.est === m ? ' on' : ''), onclick: () => { f.est = m; draw(); } }, m ? mins(m) : 'No timer'))));
@@ -1921,7 +1927,7 @@ function sendSheet(opts) {
     };
     const send = () => {
       if (!f.title.trim()) { toast('What needs doing?'); return; }
-      const today = AZ.today(), steps = f.steps ? f.s.filter(s => s.t).map(s => ({ at: AZ.at(today, s.t) < Date.now() && s.t < '04:00' ? AZ.at(AZ.addDays(today, 1), s.t) : AZ.at(today, s.t), amt: s.amt })).sort((a, c) => a.at - c.at) : null;
+      const today = AZ.today(), steps = f.steps ? f.s.filter(s => s.t).map(s => ({ at: AZ.at(s.d || today, s.t), amt: s.amt })).sort((a, c) => a.at - c.at) : null;   // each step has its own day (Chris, Dec 18, 2026: "before tomorrow at noon")
       const base = { type: 'inst', kind: 'extra', title: f.title.trim(), note: f.note.trim() || null, pay: f.pay, merit: steps ? steps[0].amt : f.amt, steps, owed: f.owed, photo: f.photo, est: f.est, slot: f.slot, date: today, sent: Date.now(), from: me(), cat: f.owed ? 'extra' : 'quest', quest: !f.owed, status: 'open' };   // a task a parent adds is a side quest (Chris, Dec 18, 2026); an owed one isn't a treat
       if (f.who === 'first') put(Object.assign({ id: rid('x'), kids: KIDS.map(k => k.id) }, base));
       else (f.who === 'both' ? KIDS.map(k => k.id) : [f.who]).forEach(k => put(Object.assign({ id: rid('x'), kid: k }, base)));
@@ -2015,7 +2021,7 @@ function deadlineAt(r) {
 }
 function urgency(r) {
   if (isDone(r) || excused(r) || missed(r) || r.status === 'skipask') return null;
-  if (r.kind !== 'weekly' && !r.win && (r.carried || r.date < AZ.today())) return 'late';   // a weekly task's cycle starts on an earlier day; only its due day counts
+  if (r.kind !== 'weekly' && !r.win && (r.carried || r.date < AZ.today()) && !(lastStepAt(r) > AZ.now())) return 'late';   // an Extra whose steps run into today isn't late yet   // a weekly task's cycle starts on an earlier day; only its due day counts
   const left = deadlineAt(r) - AZ.now();
   return left < 0 ? 'late' : left <= SOON_MIN * 60000 ? 'soon' : null;
 }
