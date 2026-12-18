@@ -303,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v37 · how timed tasks work';
+const APP_VERSION = 'v38 · added tasks and pitches stand apart';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -511,8 +511,8 @@ const SLOTS = [
   { id: 'anytime', label: 'Anytime today', end: 23 * 60 + 59 },
 ];
 const slotOf = id => SLOTS.find(s => s.id === id) || SLOTS[3];
-const CAT_IC = { quest: '⚡', home: '🏠', hygiene: '🪥', school: '📚', body: '🏃', pets: '🐕', kitchen: '🍽️', room: '🛏️', heart: '💛', extra: '⭐', kind: '💛' };   // icons in her Bank statement
-const CATS = { quest: 'Side quests', home: 'Around the house', hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
+const CAT_IC = { quest: '⚡', pitch: '💡', home: '🏠', hygiene: '🪥', school: '📚', body: '🏃', pets: '🐕', kitchen: '🍽️', room: '🛏️', heart: '💛', extra: '⭐', kind: '💛' };   // icons in her Bank statement
+const CATS = { quest: 'Side quests', pitch: 'Pitched jobs', home: 'Around the house', hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
 const DEFAULTS = { meritPerDollar: 50, meritPer30: 100, screenBlock: 45, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50, interestPct: 2, interestCapDollars: 0 };
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
@@ -576,6 +576,11 @@ function migrateV34() {   // notes given before v28 (Partly, Not quite) had no n
     else if (r.redone && r.status === 'open' && r.note) put(Object.assign({}, r, { fb: { kind: 'redo', text: r.note, by: r.verifiedBy || 'chris', at: when } })); });
   put({ id: 'seeded_v34', type: 'flag', at: Date.now() });
 }
+function migrateV38() {   // pitch deals made before v38 were filed under Side quests
+  if (!get('seeded') || get('seeded_v38')) return;
+  all('inst').forEach(r => { if (r.pitch && r.cat === 'quest') put(Object.assign({}, r, { cat: 'pitch' })); });
+  put({ id: 'seeded_v38', type: 'flag', at: Date.now() });
+}
 function migrateV32() {   // the chef emoji was the wrong one (Chris: the 👌 that means delicious)
   if (!get('seeded') || get('seeded_v32')) return;
   const t = get('task_bed'); if (t && t.title === 'Bed crisp 🧑‍🍳') put(Object.assign({}, t, { title: 'Bed crisp 👌' }));
@@ -592,7 +597,7 @@ function seedLibrary() {
   // Stamped "now", a phone that starts empty (joining, or storage that can't keep anything) re-seeded before it had pulled, and its
   // fresh defaults overwrote every parent's routine edits in the family Gist (Chris, Dec 17, 2026: "the hair routine … reverts").
   SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) DB.records['task_' + t.id] = Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true, updatedAt: 1 }); });
-  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28', 'seeded_v31', 'seeded_v32', 'seeded_v34'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
+  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28', 'seeded_v31', 'seeded_v32', 'seeded_v34', 'seeded_v38'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
   changed();
 }
 function tasks() { return all('task').filter(t => t.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)); }
@@ -977,13 +982,15 @@ function earnedOn(kid, from, to) {   // Merit and cash she earned on these days:
 }
 // Side quests (Chris, Dec 18, 2026: "a notification and special type of category… help these stand out. Same for the pitching of a job")
 function isQuest(r) { return !!(r.quest || r.cat === 'quest' || r.pitch); }
+function oneOff(r) { return r.pitch ? 'pitch' : isQuest(r) ? 'quest' : null; }   // a pitched job or a task a parent added; each has its own color (Chris, Dec 18, 2026)
+const ONE_OFF = { quest: { c: '#4B4FE0', l: 'added task', tag: '⚡ Side quest' }, pitch: { c: '#D9650B', l: 'her pitch', tag: '💡 Your pitch' } };
 function questSeen() { try { return JSON.parse(Local.get('quest_seen', '[]') || '[]'); } catch (e) { return []; } }
 function newQuests(kid) { const seen = questSeen(), cut = Date.now() - 7 * 864e5; return all('inst').filter(r => isQuest(r) && (r.kid === kid || (r.kids && r.kids.includes(kid) && !r.claimedBy)) && !isDone(r) && !gone(r) && !expired(r) && !seen.includes(r.id) && (typeof r.sent === 'number' ? r.sent : r.updatedAt || 0) > cut); }
 function markQuestSeen(id) { const s = questSeen().concat(id).slice(-200); Local.set('quest_seen', JSON.stringify(s)); }
 function questCard(r, kid) {
   const from = person(r.from || 'chris'), mine = r.pitch && !r.kids;
   return h('div', { class: 'questcard' },
-    h('div', { class: 'qk', text: mine ? '⚡ Your pitch is a side quest!' : '⚡ New side quest from ' + (from.title || from.name) + '!' }),
+    h('div', { class: 'qk', text: mine ? '💡 Deal! Your pitch is on your list' : '⚡ New side quest from ' + (from.title || from.name) + '!' }),
     h('div', { class: 'between', style: 'gap:8px' }, h('b', { style: 'font-size:18px', text: r.title }), payBadge(r)),
     r.note ? h('div', { class: 'small', text: r.note }) : null,
     r.kids ? h('div', { class: 'small', style: 'opacity:.85', text: 'First to take it gets it.' }) : null,
@@ -1197,7 +1204,7 @@ function itemRow(r, kid) {
   const sub = [];
   if (r.auto) sub.push(r.auto === 'pack' || r.auto === 'jar' ? 'Tap to open · checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min · tap to open · checks itself');
   if (r.kind === 'weekly' && !d) sub.push(AZ.today() <= r.due ? 'All the tokens through ' + AZ.dayName(r.due) : 'Half the tokens today, last chance');
-  if (isQuest(r)) sub.unshift('⚡ Side quest');
+  if (oneOff(r)) sub.unshift(ONE_OFF[oneOff(r)].tag);
   if (r.win && !d) sub.push(winLine(r));
   if (r.by && !d) sub.push('By ' + AZ.hm12(r.by) + ' for +' + settings().ontime + ' extra');
   if (d && r.quality === 'partial') sub.push(r.partialWhy ? 'Partial credit: ' + r.partialWhy : 'Partial credit · do it fully next time for all of it');
@@ -1683,7 +1690,7 @@ function pitchRow(p, kid) {
   return card;
 }
 function approvePitch(p, n, by) {   // the deal becomes a side quest on her list
-  put({ id: 'x_' + p.id, type: 'inst', kind: 'extra', kid: p.kid, title: p.title, note: p.desc, pay: p.tok ? 'merit' : 'usd', merit: n, est: p.est, date: AZ.today(), slot: 'anytime', sent: Date.now(), from: by || p.by, pitch: p.id, cat: 'quest', quest: true });
+  put({ id: 'x_' + p.id, type: 'inst', kind: 'extra', kid: p.kid, title: p.title, note: p.desc, pay: p.tok ? 'merit' : 'usd', merit: n, est: p.est, date: AZ.today(), slot: 'anytime', sent: Date.now(), from: by || p.by, pitch: p.id, cat: 'pitch', quest: true });   // its own category (Chris, Dec 18, 2026)
   patch(p.id, p.tok ? { status: 'approved', finalAmt: n } : { status: 'approved', finalCents: n });
 }
 KID_VIEWS.me = function (app) {
@@ -1802,7 +1809,8 @@ const DOT = { done: { c: '#1F9D6B', t: '✓', ink: '#fff', l: 'done' }, part: { 
 function dotKind(r) { return isDone(r) ? (r.quality === 'partial' ? 'part' : counts(r) ? 'done' : 'wait') : missed(r) ? 'miss' : excused(r) ? 'exc' : r.status === 'skipask' ? 'skip' : urgency(r) === 'late' ? 'late' : 'todo'; }
 function dayDots(today) {   // each girl's day as a row of dots in time order, with a line at “now”
   const card = h('div', { class: 'card stack', style: 'gap:10px' }, h('div', { class: 'between', style: 'flex-wrap:wrap;gap:4px' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'The day so far · tap a dot' }),
-    h('div', { class: 'dlegend' }, ...[['done', 'done'], ['late', 'late'], ['skip', 'skip / part'], ['todo', 'to do']].map(([k, l]) => h('span', null, h('i', { class: 'dd' + (k === 'todo' ? ' open' : ''), style: DOT[k].c ? 'background:' + DOT[k].c : '' }), l)))));
+    h('div', { class: 'dlegend' }, ...[['done', 'done'], ['late', 'late'], ['skip', 'skip / part'], ['todo', 'to do']].map(([k, l]) => h('span', null, h('i', { class: 'dd' + (k === 'todo' ? ' open' : ''), style: DOT[k].c ? 'background:' + DOT[k].c : '' }), l)),
+      ...['quest', 'pitch'].map(k => h('span', null, h('i', { class: 'dd open', style: 'border-color:' + ONE_OFF[k].c + ';border-width:2.5px' }), ONE_OFF[k].l)))));
   const now = Date.now();
   KIDS.forEach(k => {
     const list = listFor(k.id, today).filter(r => r.kind !== 'weekly' && !gone(r) && !expired(r)).sort((a, c) => (deadlineAt(a) || 0) - (deadlineAt(c) || 0));
@@ -1810,7 +1818,8 @@ function dayDots(today) {   // each girl's day as a row of dots in time order, w
     list.forEach(r => {
       if (!nowPut && (deadlineAt(r) || 0) > now) { row.appendChild(h('span', { class: 'nowline', title: 'Now', 'aria-hidden': 'true' })); nowPut = true; }
       const d = DOT[dotKind(r)];
-      row.appendChild(h('button', { class: 'ddb', title: r.title + ' · ' + d.l, 'aria-label': r.title + ': ' + d.l, onclick: () => parentTaskSheet(r) }, h('span', { class: 'dd' + (d.c ? '' : ' open'), style: d.c ? 'background:' + d.c + ';color:' + d.ink : '', text: d.t })));   // tap a dot to see the task (Chris, Dec 18, 2026)
+      const oo = oneOff(r), ring = oo ? ';box-shadow:0 0 0 2px var(--card),0 0 0 4.5px ' + ONE_OFF[oo].c + (d.c ? '' : ';border-color:' + ONE_OFF[oo].c) : '';
+      row.appendChild(h('button', { class: 'ddb', title: r.title + ' · ' + d.l + (oo ? ' · ' + ONE_OFF[oo].l : ''), 'aria-label': r.title + ': ' + d.l + (oo ? ', ' + ONE_OFF[oo].l : ''), onclick: () => parentTaskSheet(r) }, h('span', { class: 'dd' + (d.c ? '' : ' open'), style: (d.c ? 'background:' + d.c + ';color:' + d.ink : '') + ring, text: d.t })));   // tap a dot to see the task (Chris, Dec 18, 2026)
     });
     if (!nowPut && list.length) row.appendChild(h('span', { class: 'nowline', title: 'Now', 'aria-hidden': 'true' }));
     const kinds = list.map(dotKind), cnt = x => kinds.filter(y => y === x).length;
@@ -2064,6 +2073,7 @@ function doneRow(r) {
   const meta = [AZ.clock(r.finishedAt)]; if (r.took != null) meta.push('took ' + mins(r.took)); if (r.auto_done) meta.push('by her app'); if (r.claimed) meta.push('she says without the app' + (r.claimMin ? ', ' + r.claimMin + ' min' : '')); if (r.byParent) meta.push('marked by ' + person(r.byParent).title);
   const wait = r.signoff && !r.signed;
   if (r.verified && !wait) meta.push('✓ ' + (r.quality === 'partial' ? 'partly' : 'checked'));
+  if (oneOff(r)) meta.unshift(oneOff(r) === 'pitch' ? '💡 her pitch' : '⚡ added');
   if (r.fb) meta.push(fbLine(r));
   const row = h('div', { class: 'item', style: 'flex-wrap:wrap' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null,
     h('span', { class: 't', style: r.verified && !wait ? 'cursor:pointer' : '', onclick: r.verified && !wait ? () => parentTaskSheet(r) : null }, h('b', { text: r.title }), h('span', { text: meta.join(' · ') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }));
@@ -2111,6 +2121,7 @@ function todoRow(r) {
   if (r.status === 'skipask') meta.push('asked to skip: ' + (r.skipWhy || ''));
   else if (r.status === 'started') meta.push('started ' + AZ.clock(r.startedAt));
   else if (r.status === 'rejected') meta.push('sent back: ' + (r.why || ''));
+  if (oneOff(r)) meta.unshift(oneOff(r) === 'pitch' ? '💡 her pitch' : '⚡ added');
   if (r.fb && r.fb.kind === 'redo') meta.push(fbLine(r));
   if (r.kind === 'weekly') meta.push('due ' + AZ.dayName(r.due));
   else if (r.win) meta.push(winState(r) === 'closed' ? 'window closed ' + AZ.hm12(r.win.until) : 'out after ' + AZ.hm12(r.win.after) + ' · by ' + AZ.hm12(r.win.until) + (r.winNext ? ' this morning' : ' tomorrow'));
@@ -2843,7 +2854,7 @@ async function boot() {
   if (!PREVIEW) {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); }
+    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); migrateV38(); }
     accrueInterest(); driveCheck();
     render();
   }
@@ -2855,7 +2866,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
   const id = realMe(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); if (!isParent(id)) applyAuto(id); }
+  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); if (!isParent(id)) applyAuto(id); }
   accrueInterest(); driveCheck();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();
