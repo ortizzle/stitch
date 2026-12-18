@@ -135,9 +135,11 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .dlegend .dd{width:10px;height:10px;font-size:0}
 .dd{width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-sizing:border-box}
 .dd.open{background:var(--card);border:2px solid var(--edge)}
-.dots{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:6px}
+.dots{display:flex;align-items:center;gap:0;flex-wrap:wrap;margin-top:2px}
+.ddb{width:32px;height:40px;padding:0;border:0;background:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.ddb .dd{width:26px;height:26px;font-size:12px}
 .nowline{width:0;height:26px;border-left:2px dashed var(--ac);flex:none}
-.dayrow{display:block;width:100%;text-align:left;background:none;border:0;border-left:4px solid var(--edge);padding:2px 0 2px 10px;font:inherit;color:inherit;cursor:pointer;min-height:44px}
+.dayrow{display:block;border-left:4px solid var(--edge);padding:2px 0 2px 10px}
 .item.talk{border-left:5px solid var(--edge);align-items:center}
 .item.talk .who{font-size:12px;font-weight:800;letter-spacing:.02em}
 .item.talk .t .tag{display:inline-block;font-size:10.5px;font-weight:800;color:#fff;border-radius:999px;padding:2px 7px;margin-right:6px;vertical-align:1px}
@@ -149,6 +151,14 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .grow .gh{flex:1;text-align:center;font-size:11px;color:var(--muted);min-width:0}
 .grow .gc{flex:1;min-width:0;height:44px;border:0;border-radius:6px;font:inherit;font-size:10.5px;font-weight:700;padding:0;cursor:pointer}
 .grow .gc:disabled{cursor:default}
+.libgrp{display:flex;width:100%;align-items:center;gap:8px;background:none;border:0;border-top:1px solid var(--line);padding:0 14px;min-height:48px;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.libgrp:first-child{border-top:0}
+.libgrp span:first-child{font-weight:800;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.libgrp .n{flex:1;font-size:13px;color:var(--muted)}
+.libgrp .chev{font-size:18px;color:var(--muted)}
+.mtot{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:6px 10px;align-items:baseline}
+.mtot .h{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.mtot .v{font-family:var(--head);font-size:20px;font-weight:700;color:var(--merit)}
 .dtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .dtile{background:var(--card);border-radius:14px;padding:10px 12px}
 .dtile .k{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -274,7 +284,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v28 · a friendlier Today, Bank and Family';
+const APP_VERSION = 'v29 · tap a dot, fold the routines';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1663,7 +1673,7 @@ function famTile(kid, today) {   // what she earned today, how much is done, whe
 const DOT = { done: { c: '#1F9D6B', t: '✓', ink: '#fff', l: 'done' }, part: { c: '#E3A21A', t: '½', ink: '#3D2600', l: 'partial credit' }, wait: { c: '#9FD8BE', t: '✓', ink: '#0B4A30', l: 'done, waiting for you' }, late: { c: '#B4243C', t: '!', ink: '#fff', l: 'late' }, miss: { c: '#B4243C', t: '✕', ink: '#fff', l: 'didn’t do' }, skip: { c: '#E3A21A', t: '?', ink: '#3D2600', l: 'asks to skip' }, exc: { c: '#E4E6EE', t: '–', ink: '#555B6B', l: 'excused' }, todo: { c: '', t: '', ink: '', l: 'to do' } };
 function dotKind(r) { return isDone(r) ? (r.quality === 'partial' ? 'part' : counts(r) ? 'done' : 'wait') : missed(r) ? 'miss' : excused(r) ? 'exc' : r.status === 'skipask' ? 'skip' : urgency(r) === 'late' ? 'late' : 'todo'; }
 function dayDots(today) {   // each girl's day as a row of dots in time order, with a line at “now”
-  const card = h('div', { class: 'card stack', style: 'gap:10px' }, h('div', { class: 'between', style: 'flex-wrap:wrap;gap:4px' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'The day so far' }),
+  const card = h('div', { class: 'card stack', style: 'gap:10px' }, h('div', { class: 'between', style: 'flex-wrap:wrap;gap:4px' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'The day so far · tap a dot' }),
     h('div', { class: 'dlegend' }, ...[['done', 'done'], ['late', 'late'], ['skip', 'skip / part'], ['todo', 'to do']].map(([k, l]) => h('span', null, h('i', { class: 'dd' + (k === 'todo' ? ' open' : ''), style: DOT[k].c ? 'background:' + DOT[k].c : '' }), l)))));
   const now = Date.now();
   KIDS.forEach(k => {
@@ -1672,12 +1682,13 @@ function dayDots(today) {   // each girl's day as a row of dots in time order, w
     list.forEach(r => {
       if (!nowPut && (deadlineAt(r) || 0) > now) { row.appendChild(h('span', { class: 'nowline', title: 'Now', 'aria-hidden': 'true' })); nowPut = true; }
       const d = DOT[dotKind(r)];
-      row.appendChild(h('span', { class: 'dd' + (d.c ? '' : ' open'), title: r.title + ' · ' + d.l, style: d.c ? 'background:' + d.c + ';color:' + d.ink : '', text: d.t }));
+      row.appendChild(h('button', { class: 'ddb', title: r.title + ' · ' + d.l, 'aria-label': r.title + ': ' + d.l, onclick: () => parentTaskSheet(r) }, h('span', { class: 'dd' + (d.c ? '' : ' open'), style: d.c ? 'background:' + d.c + ';color:' + d.ink : '', text: d.t })));   // tap a dot to see the task (Chris, Dec 18, 2026)
     });
     if (!nowPut && list.length) row.appendChild(h('span', { class: 'nowline', title: 'Now', 'aria-hidden': 'true' }));
     const kinds = list.map(dotKind), cnt = x => kinds.filter(y => y === x).length;
-    card.appendChild(h('button', { class: 'dayrow', style: 'border-left-color:' + kidColor(k.id), 'aria-label': person(k.id).name + ': ' + [cnt('done') + cnt('part') + cnt('wait') + ' done', cnt('late') + ' late', cnt('miss') + ' didn’t do', cnt('skip') + ' asking to skip', cnt('todo') + ' to do'].join(', ') + '. Open her view', onclick: () => go('kid', { kid: k.id }) },
-      h('b', { style: 'font-size:14px' }, swatch(k.id), person(k.id).name), list.length ? row : h('div', { class: 'small muted', text: 'Nothing on her list today' })));
+    card.appendChild(h('div', { class: 'dayrow', style: 'border-left-color:' + kidColor(k.id) },
+      h('button', { class: 'btn link', style: 'padding:0;min-height:32px;color:inherit;font-size:14px', 'aria-label': person(k.id).name + ': ' + [cnt('done') + cnt('part') + cnt('wait') + ' done', cnt('late') + ' late', cnt('miss') + ' didn’t do', cnt('skip') + ' asking to skip', cnt('todo') + ' to do'].join(', ') + '. Open her view', onclick: () => go('kid', { kid: k.id }) }, h('b', null, swatch(k.id), person(k.id).name + ' ›')),
+      list.length ? row : h('div', { class: 'small muted', text: 'Nothing on her list today' })));
   });
   return card;
 }
@@ -1700,10 +1711,11 @@ function talkRow(x) {
   else if (x.kind === 'screen') { title = 'Screen time · ' + mins(r.mins); sub = AZ.dayName(r.day) + ' · ' + AZ.hm12(r.start); }
   else if (x.kind === 'late') { const f = r.fb && r.fb.kind === 'nudge' && AZ.dateKey(r.fb.at) === AZ.today() ? r.fb : null; const dl = deadlineAt(r);
     sub = (r.auto && r.target ? Math.round(autoProgress(r)) + ' of ' + r.target + ' min · ' : '') + (dl && AZ.dateKey(dl) === AZ.today() ? 'was due ' + AZ.clock(dl) : 'from ' + AZ.pretty(r.date)) + (f ? ' · nudged ' + AZ.clock(f.at) + (f.seenAt ? ', seen' : '') : '');
-    btn = f ? 'Nudge again' : 'Nudge'; act = () => nudgeSheet(r); }
+    sub += ' · tap for more'; btn = f ? 'Nudge again' : 'Nudge'; act = () => nudgeSheet(r); }
   else if (x.kind === 'seen') { sub = 'Your note was seen ' + AZ.clock(r.fb.seenAt); btn = 'OK'; act = () => { fbPatch(r, { ackAt: Date.now() }); render(); }; }
+  const more = x.kind === 'late' ? () => parentTaskSheet(r) : act;   // a late task: the row opens every option (done, didn't do, excuse, note); Nudge stays the quick one
   return h('div', { class: 'item talk', style: 'border-left-color:' + kidColor(kid) },
-    h('span', { class: 't' }, h('span', { class: 'who', style: 'color:color-mix(in srgb,' + kidColor(kid) + ' 75%,#000)', text: person(kid).name.toUpperCase() }),
+    h('span', { class: 't', role: 'button', tabindex: '0', style: 'cursor:pointer', onclick: more, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); more(); } } }, h('span', { class: 'who', style: 'color:color-mix(in srgb,' + kidColor(kid) + ' 75%,#000)', text: person(kid).name.toUpperCase() }),
       h('b', null, h('span', { class: 'tag', style: 'background:' + tg[1], text: tg[0] }), title), sub ? h('span', { text: sub }) : null),
     h('button', { class: 'btn ghost', style: 'min-height:44px;padding:0 12px;flex:none', onclick: act }, btn));
 }
@@ -1768,7 +1780,9 @@ function parentTaskSheet(r) {
   }
   if (excused(r)) { sheet(r.title, (b, close) => { b.append(h('div', { class: 'small muted', text: 'Excused' + (r.why ? ': ' + r.why : '') + '.' }), h('button', { class: 'btn big', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { status: 'open', why: null })); close(); render(); } }, 'Put it back on her list')); }); return; }
   sheet(r.title, (b, close) => {
-    const timed = r.auto === 'study' || r.auto === 'reading';
+    const timed = r.auto === 'study' || r.auto === 'reading', dl = deadlineAt(r), u = urgency(r);
+    b.appendChild(h('div', { class: 'small', style: u === 'late' ? 'color:var(--bad);font-weight:700' : 'color:var(--muted)', text: who + ' · ' + statusOf(r) + (dl ? ' · ' + (u === 'late' ? 'was due ' : 'due ') + (AZ.dateKey(dl) === AZ.today() ? AZ.clock(dl) : AZ.pretty(AZ.dateKey(dl)) + ' ' + AZ.clock(dl)) : '') + (r.auto && r.target ? ' · ' + Math.round(autoProgress(r)) + ' of ' + r.target + ' min' : '') }));
+    if (r.status !== 'skipask') b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); nudgeSheet(r); } }, '🔔 Nudge ' + who));
     const m = h('input', { class: 'f', type: 'number', inputmode: 'numeric', placeholder: String(r.target || 20) });
     const def = payNow(r), amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: payKind(r) === 'usd' ? def / 100 : def });
     b.appendChild(h('div', { class: 'eyebrow', style: 'padding:0', text: 'She did it' }));
@@ -2062,6 +2076,7 @@ PARENT_VIEWS.library = function (app) {
     return h('div', { class: 'tile', style: 'border-top:6px solid ' + kidColor(k.id) }, h('b', null, swatch(k.id), k.name), h('div', { class: 'v', text: plural(mine.length, 'routine') }),
       h('div', { class: 'small muted', text: 'Today up to +' + today.reduce((s, t) => s + (t.merit || 0), 0) + ' · weekly +' + mine.filter(t => t.weekly).reduce((s, t) => s + (t.merit || 0), 0) }));
   })));
+  { const anyOpen = libOpen().length; col.appendChild(h('button', { class: 'btn ghost', onclick: () => { Local.set('lib_open', JSON.stringify(anyOpen ? [] : libKeys(live))); render(); } }, anyOpen ? 'Fold them all' : 'Open them all')); }
   const both = live.filter(t => KIDS.every(k => t.kids.includes(k.id)));
   const sections = [{ title: 'Both girls', list: both, color: null }].concat(KIDS.map(k => ({ title: k.name + ' only', list: live.filter(t => t.kids.length === 1 && t.kids[0] === k.id), color: kidColor(k.id), kid: k.id })));
   sections.forEach(sec => {
@@ -2069,9 +2084,11 @@ PARENT_VIEWS.library = function (app) {
     col.appendChild(h('div', { class: 'eyebrow', style: 'font-size:13px;padding-top:12px' }, sec.kid ? swatch(sec.kid) : h('span', { 'aria-hidden': 'true', style: 'display:inline-flex;margin-right:6px' }, KIDS.map(k => h('span', { style: 'width:10px;height:10px;border-radius:50%;margin-right:2px;background:' + kidColor(k.id) }))), sec.title + ' · ' + sec.list.length));
     const card = h('div', { class: 'list', style: 'border-left:6px solid ' + (sec.color || 'var(--ac)') });
     const groups = SLOTS.map(sl => ({ label: sl.label, list: sec.list.filter(t => !t.weekly && (t.slot || 'anytime') === sl.id) })).concat([{ label: 'Weekly', list: sec.list.filter(t => t.weekly) }]);
-    groups.forEach(g => { if (!g.list.length) return;
-      card.appendChild(h('div', { class: 'small', style: 'padding:8px 14px 2px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:11px', text: g.label }));
-      g.list.forEach(t => card.appendChild(routineRow(t))); });
+    groups.forEach(g => { if (!g.list.length) return;   // folded by default (Chris, Dec 18, 2026: "know that they exist… keep them collapsed for better viewing")
+      const key = sec.title + '|' + g.label, open = libOpen().includes(key);
+      card.appendChild(h('button', { class: 'libgrp', 'aria-expanded': open ? 'true' : 'false', onclick: () => { const o = libOpen().filter(x => x !== key); if (!open) o.push(key); Local.set('lib_open', JSON.stringify(o)); render(); } },
+        h('span', { text: g.label }), h('span', { class: 'n', text: plural(g.list.length, 'routine') + ' · +' + g.list.reduce((a, t) => a + (t.merit || 0), 0) }), h('span', { class: 'chev', text: open ? '▾' : '›' })));
+      if (open) g.list.forEach(t => card.appendChild(routineRow(t))); });
     col.appendChild(card);
   });
   if (paused.length) {
@@ -2080,6 +2097,8 @@ PARENT_VIEWS.library = function (app) {
   }
 };
 let LIB_PAUSED = false;
+function libOpen() { try { return JSON.parse(Local.get('lib_open', '[]') || '[]'); } catch (e) { return []; } }   // which Routines groups are open, on this phone
+function libKeys(live) { const out = []; [{ title: 'Both girls', f: t => KIDS.every(k => t.kids.includes(k.id)) }].concat(KIDS.map(k => ({ title: k.name + ' only', f: t => t.kids.length === 1 && t.kids[0] === k.id }))).forEach(sec => { SLOTS.map(sl => sl.label).concat(['Weekly']).forEach(l => out.push(sec.title + '|' + l)); }); return out; }
 function routineRow(t) {   // one line: the name, then only what differs from a plain every-day task
   const meta = [];
   if (t.weekly) meta.push('shows ' + dayShort(t.startDay) + ', full Merit through ' + dayShort(t.dueDay));
@@ -2207,6 +2226,11 @@ function worthAWord(kid, st, prev) {   // rule-based: what to praise, what to as
   return card;
 }
 function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function meritTotals(ids) {   // Merit earned today, this month and ever (Chris, Dec 18, 2026)
+  const today = AZ.today(), mon = today.slice(0, 8) + '01', g = h('div', { class: 'mtot' }, h('span'), h('span', { class: 'h', text: 'Today' }), h('span', { class: 'h', text: 'This month' }), h('span', { class: 'h', text: 'Ever' }));
+  ids.forEach(id => g.append(h('b', { class: 'small' }, swatch(id), person(id).name), ...[[today, today], [mon, today], ['2000-01-01', today]].map(([a, b]) => h('span', { class: 'v', text: String(earnedOn(id, a, b).merit) }))));
+  return h('div', { class: 'card stack', style: 'gap:8px' }, h('b', { text: 'Merit earned' }), g, h('div', { class: 'small muted', text: 'Tasks, kindness and tutoring. Not counting swaps, interest or adjustments.' }));
+}
 function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 PARENT_VIEWS.dash = function (app) {
   const who = dashWho(), per = CTX.per || 'week', back = CTX.back || 0, R = dashRange(per, back), P = dashRange(per, back + 1);
@@ -2218,6 +2242,7 @@ PARENT_VIEWS.dash = function (app) {
     h('div', { class: 'seg' }, [['week', 'Week'], ['month', 'Month']].map(([id, l]) => h('button', { class: per === id ? 'on' : '', 'aria-pressed': per === id ? 'true' : 'false', onclick: () => set({ per: id, back: 0 }) }, l))),
     h('div', { class: 'row', style: 'gap:4px' }, h('button', { class: 'btn ghost', 'aria-label': 'Earlier', style: 'width:44px;padding:0', onclick: () => set({ back: back + 1 }) }, '‹'), h('span', { class: 'small muted', style: 'min-width:96px;text-align:center', text: back ? R.label : per === 'week' ? 'this week' : 'this month' }), h('button', { class: 'btn ghost', 'aria-label': 'Later', style: 'width:44px;padding:0', disabled: !back, onclick: () => set({ back: back - 1 }) }, '›'))));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
+  col.appendChild(meritTotals(ids));
   const st = {}, pv = {}; ids.forEach(id => { st[id] = periodStats(id, R.from, R.to); pv[id] = periodStats(id, P.from, P.to); });
   // Merit earned, against last time
   const today = AZ.today(), live = R.to >= today, upTo = live ? daysIn(R.from, today).length : null;   // a week under way is compared with last week up to the same day

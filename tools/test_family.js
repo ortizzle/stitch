@@ -24,11 +24,19 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => getComputedStyle(document.querySelectorAll('.famtile')[0]).borderTopColor !== getComputedStyle(document.querySelectorAll('.famtile')[1]).borderTopColor), 'each tile wears her Color');
   ok(/of \d+ · no word from her phone/.test(tiles[0]), 'and how much is done, with her phone’s last sync');
   ok(await p.locator('.dayrow').count() === 2 && await p.locator('.dayrow .nowline').count() === 2, 'the day so far: a row of dots per girl with a now line');
-  ok(await p.locator('.dayrow').first().locator('.dd[title*="asks to skip"]').count() === 1, 'a skip request is a ? dot');
-  ok(await p.locator('.dayrow').first().locator('.dd[title*="late"]').count() >= 1, 'late ones are red ! dots');
+  ok(await p.locator('.dayrow').first().locator('.ddb[title*="asks to skip"]').count() === 1, 'a skip request is a ? dot');
+  ok(await p.locator('.dayrow').first().locator('.ddb[title*="late"]').count() >= 1, 'late ones are red ! dots');
   const talk = await p.locator('.item.talk').allInnerTexts();
   ok(talk.length >= 2 && /SEDONA\s*SKIP\?\s*Tidy your room/.test(talk[0]), 'To talk about leads with her skip request: ' + JSON.stringify(talk[0]));
   ok(talk.some(t => /LATE/.test(t)), 'late tasks are in the list');
+  // v29: a dot opens the task; a late row opens every option, Nudge first
+  await p.locator('.dayrow').first().locator('.ddb[title*="late"]').first().click(); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box button:has-text("Nudge Sedona")').count() === 1 && await p.locator('.modal-box button:has-text("Didn’t do today")').count() === 1 && await p.locator('.modal-box button:has-text("Excuse")').count() >= 1, 'tapping a dot opens the task: Nudge, mark done, excuse, didn’t do');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.ddb')].every(b => b.getBoundingClientRect().height >= 40)), 'dots are 40px+ targets');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  await p.locator('.item.talk:has-text("LATE") .t').first().click(); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box button:has-text("Didn’t do today")').count() === 1 && await p.locator('.modal-box .eyebrow:has-text("She did it")').count() === 1, 'tapping a late row gives every option');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   // Decide opens the card in a sheet, and it closes once answered
   await p.click('.item.talk:has-text("Tidy your room") button:has-text("Decide")'); await p.waitForTimeout(150);
   ok(await p.locator('.modal-box:has-text("asks to skip")').count() === 1, 'Decide opens the skip decision');

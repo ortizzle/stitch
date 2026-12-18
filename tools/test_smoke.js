@@ -264,6 +264,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // Routines: both girls first, then each girl's own
   await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('library'); }); await p.waitForTimeout(150);
   ok(await p.evaluate(() => { const e = [...document.querySelectorAll('.eyebrow')].map(x => x.textContent); const i = e.findIndex(x => /Both girls/.test(x)), s = e.findIndex(x => /Sedona only/.test(x)), r = e.findIndex(x => /River only/.test(x)); return i >= 0 && s > i && r > s; }), 'Routines: Both girls, then Sedona only, then River only');
+  ok(await p.evaluate(() => document.querySelectorAll('.libgrp[aria-expanded="false"]').length >= 3 && !document.querySelector('#app').textContent.includes('Feed the dogs breakfast')), 'Routines groups start folded (v29)');
+  await p.click('button:has-text("Open them all")'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => { const s = [...document.querySelectorAll('.eyebrow')].find(x => /Sedona only/.test(x.textContent)); return s && s.nextElementSibling.textContent.includes('Feed the dogs breakfast') && !s.nextElementSibling.textContent.includes('Feed Sunny'); }), 'Sedona only holds her own routines and not River\'s');
   // the Pack's records only in its IndexedDB (pack_db) still tick her Pack task
   ok(await p.evaluate(async () => { const d = AZ.today(); localStorage.removeItem('pack_data'); localStorage.removeItem('pack_gist_id'); localStorage.removeItem('pack_gist_token');

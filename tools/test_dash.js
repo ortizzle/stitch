@@ -29,6 +29,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const want = await p.evaluate(() => [periodStats('sedona', '2026-12-14', '2026-12-20').merit, earnedOn('sedona', '2026-12-07', '2026-12-12').merit]);
   const t = await p.evaluate(() => document.querySelector('#app').innerText);
   ok(t.includes(String(want[0])) && new RegExp((want[0] === want[1] ? 'same as' : '[+−]' + Math.abs(want[0] - want[1]) + ' vs') + ' last week by Saturday').test(t), 'Merit this week, against last week up to the same day: ' + JSON.stringify(want));
+  { const want2 = await p.evaluate(() => [earnedOn('sedona', AZ.today(), AZ.today()).merit, earnedOn('sedona', '2026-12-01', AZ.today()).merit, earnedOn('sedona', '2000-01-01', AZ.today()).merit]); const mt = await p.locator('.mtot').innerText();
+    ok(want2.every(v => mt.includes(String(v))) && /Today/i.test(mt) && /This month/i.test(mt) && /Ever/i.test(mt), 'Merit earned today, this month and ever: ' + JSON.stringify(want2)); }
   ok(await p.locator('svg[role=img][aria-label^="Merit so far"] path').count() === 2, 'a line for this week and a dashed one for last week');
   ok(await p.locator('.grow .gc').count() >= 21, 'Done, day by day: a square per part of the day per day');
   ok(/Morning/.test(t) && /Evening/.test(t) && /% done/.test(t), 'rows by part of the day, with the % done');
