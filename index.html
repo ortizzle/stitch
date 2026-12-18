@@ -141,6 +141,19 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .item.talk{border-left:5px solid var(--edge);align-items:center}
 .item.talk .who{font-size:12px;font-weight:800;letter-spacing:.02em}
 .item.talk .t .tag{display:inline-block;font-size:10.5px;font-weight:800;color:#fff;border-radius:999px;padding:2px 7px;margin-right:6px;vertical-align:1px}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:none;font:inherit;font-weight:700;font-size:13px;color:var(--ink);padding:0 12px;min-height:38px;border-radius:999px;cursor:pointer}
+.seg button.on{background:var(--ink);color:#fff}
+.grow{display:flex;gap:3px;align-items:center}
+.grow .gl{width:74px;flex:none;font-size:11.5px;color:var(--muted)}
+.grow .gh{flex:1;text-align:center;font-size:11px;color:var(--muted);min-width:0}
+.grow .gc{flex:1;min-width:0;height:44px;border:0;border-radius:6px;font:inherit;font-size:10.5px;font-weight:700;padding:0;cursor:pointer}
+.grow .gc:disabled{cursor:default}
+.dtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dtile{background:var(--card);border-radius:14px;padding:10px 12px}
+.dtile .k{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.dtile .v{font-family:var(--head);font-size:21px;font-weight:700}
+.card.word{background:var(--ac-soft)}
 .banner{background:#12161F;color:#fff;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:center}
 .banner .small{color:#C9CCD8}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -857,9 +870,9 @@ function drawNav() {
   const nav = clear(document.querySelector('#nav .in'));
   const pm = parentMode();
   const items = pm
-    ? [['family', 'Family', IC.family], ['check', 'Tonight', IC.moon, checkCount()], ['library', 'Routines', IC.list], ['report', 'Report', IC.chart], ['settings', 'Settings', IC.gear]]
+    ? [['family', 'Family', IC.family], ['check', 'Tonight', IC.moon, checkCount()], ['library', 'Routines', IC.list], ['dash', 'Dashboard', IC.chart], ['settings', 'Settings', IC.gear]]
     : [['today', 'Today', IC.today], ['bank', 'Bank', IC.bank], ['me', 'Me', IC.me]];
-  items.forEach(([v, label, ic, badge]) => nav.appendChild(h('button', { class: VIEW === v || (VIEW === 'task' && v === 'today') ? 'on' : '', onclick: () => go(v), 'aria-label': label }, icon(ic), label, badge ? h('span', { class: 'badge', text: badge }) : null)));
+  items.forEach(([v, label, ic, badge]) => nav.appendChild(h('button', { class: VIEW === v || (VIEW === 'task' && v === 'today') || (VIEW === 'report' && v === 'dash') ? 'on' : '', onclick: () => go(v), 'aria-label': label }, icon(ic), label, badge ? h('span', { class: 'badge', text: badge }) : null)));
 }
 
 // ───────────────────────── school: what's expected, straight from her study app
@@ -2110,6 +2123,147 @@ function editTask(t) {
     };
     draw();
   });
+}
+// ──── Dashboard, direction B (Chris, Dec 18, 2026: "what was earned over a set time and what was paid out, at a glance"; "optimized for making decisions faster")
+function monthStart(d, back) { let [y, m] = d.split('-').map(Number); m -= back || 0; while (m < 1) { m += 12; y--; } return y + '-' + String(m).padStart(2, '0') + '-01'; }
+function dashRange(per, back) {
+  const today = AZ.today();
+  if (per === 'month') { const a = monthStart(today, back), b = AZ.addDays(monthStart(AZ.addDays(a, 40), 0), -1); return { from: a, to: b, label: new Date(a + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) }; }
+  const a = AZ.addDays(AZ.weekKey(today), -7 * (back || 0)); return { from: a, to: AZ.addDays(a, 6), label: 'week of ' + AZ.pretty(a).replace(/^\w+, /, '') };
+}
+function daysIn(a, b) { const out = []; for (let d = a; d <= b; d = AZ.addDays(d, 1)) out.push(d); return out; }
+function dashWho() { return CTX.who || Local.get('dash_who') || KIDS[0].id; }
+function slotGrid(kid, days) {   // per part of the day, per day: n done of n (routines that weren't excused)
+  const today = AZ.today(), rows = SLOTS.map(sl => ({ sl, cells: [] }));
+  days.forEach(d => { const L = d > today ? [] : listFor(kid, d).filter(r => r.kind !== 'weekly' && !gone(r) && !excused(r) && !r.winNext && (r.date === d));
+    rows.forEach(row => { const it = L.filter(r => (r.slot || 'anytime') === row.sl.id); row.cells.push({ d, n: it.length, done: it.filter(isDone).length, items: it }); }); });
+  return rows.filter(r => r.cells.some(c => c.n));
+}
+function periodStats(kid, a, b) {   // what the dashboard and Copy for Claude both read
+  const days = daysIn(a, b), today = AZ.today(), e = earnedOn(kid, a, b > today ? today : b), inR = t => { if (!t) return false; const d = AZ.dateKey(t); return d >= a && d <= b; };
+  const grid = slotGrid(kid, days), cells = grid.flatMap(r => r.cells), n = cells.reduce((s, c) => s + c.n, 0), done = cells.reduce((s, c) => s + c.done, 0);
+  const rows = []; days.forEach(d => { if (d <= today) listFor(kid, d).forEach(r => { if (!rows.some(x => x.id === r.id)) rows.push(r); }); });
+  const paid = all('payout').filter(p => p.kid === kid && inR(p.at)).reduce((s, p) => s + p.cents, 0);
+  const screen = all('screen').filter(x => x.kid === kid && x.status === 'ok' && x.day >= a && x.day <= b).reduce((s, x) => s + x.mins, 0);
+  const saved = all('swap').filter(x => x.kid === kid && x.to === 'save' && x.status === 'ok' && inR(x.at)).reduce((s, x) => s + x.get, 0);
+  const interest = all('interest').filter(x => x.kid === kid && inR(x.at)).reduce((s, x) => s + x.cents, 0);
+  const kud = all('kudos').filter(x => x.kid === kid && inR(x.at)), tut = all('tutor').filter(x => x.kid === kid && !x.none && x.date >= a && x.date <= b);
+  const past = r => (r.kind === 'weekly' ? r.due : r.date) < today;
+  const missedR = rows.filter(r => !isDone(r) && !excused(r) && !gone(r) && (missed(r) || past(r)));
+  const skips = rows.filter(r => r.skipWhy), partial = rows.filter(r => r.quality === 'partial'), redone = rows.filter(r => r.redone);
+  const byTask = list => { const m = {}; list.forEach(r => { m[r.title] = (m[r.title] || 0) + 1; }); return Object.entries(m).sort((x, y) => y[1] - x[1]); };
+  return { a, b, days, grid, n, done, pct: n ? Math.round(done / n * 100) : null, merit: e.merit, cents: e.cents, paid, screen, saved, interest, kud, tut, rows, missed: missedR, missTop: byTask(missedR), skips, skipTop: byTask(skips), partial, partTop: byTask(partial), redone };
+}
+function cumMerit(kid, days) { const today = AZ.today(); let run = 0; return days.map(d => d > today ? null : (run += earnedOn(kid, d).merit)); }
+function meritChart(series, days) {   // one axis, Merit so far; a hover label per day
+  const W = 340, H = 130, pad = { l: 34, r: 98, t: 10, b: 20 }, all_ = series.flatMap(s => s.v.filter(v => v != null)), top = Math.max(50, Math.ceil(Math.max(...all_, 0) * 1.1 / 50) * 50);
+  const x = i => pad.l + (W - pad.l - pad.r) * (days.length > 1 ? i / (days.length - 1) : 0), y = v => pad.t + (H - pad.t - pad.b) * (1 - v / top);
+  const svg = document.createElementNS(SVGNS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Merit so far: ' + series.map(s => s.name + ' ' + (s.v.filter(v => v != null).pop() || 0)).join(', '));
+  const el = (n, a, txt) => { const e = document.createElementNS(SVGNS, n); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
+  [0, top / 2, top].forEach(v => { el('line', { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: '#E4E6EE', 'stroke-width': 1 }); el('text', { x: pad.l - 5, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 10, fill: '#555B6B' }, String(v)); });
+  const step = days.length > 10 ? 7 : 1; days.forEach((d, i) => { if (i % step === 0) el('text', { x: x(i), y: H - 5, 'text-anchor': 'middle', 'font-size': 10, fill: '#555B6B' }, days.length > 10 ? String(+d.slice(8)) : 'MTWTFSS'[i]); });
+  const ends = [];
+  series.forEach(s => { const pts = s.v.map((v, i) => v == null ? null : [x(i), y(v)]).filter(Boolean); if (!pts.length) return;
+    el('path', { d: 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' L'), fill: 'none', stroke: s.color, 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': s.dash ? '5 5' : '' });
+    const last = pts[pts.length - 1]; el('circle', { cx: last[0], cy: last[1], r: 4, fill: s.color, stroke: '#fff', 'stroke-width': 2 }); ends.push({ y: last[1], s, v: s.v.filter(v => v != null).pop() }); });
+  ends.sort((p, q) => p.y - q.y); let prev = -99; ends.forEach(e => { const yy = Math.max(e.y + 4, prev + 13); prev = yy; el('text', { x: W - pad.r + 8, y: yy, 'font-size': 10.5, 'font-weight': 700, fill: e.s.ink || '#12161F' }, e.s.name + ' · ' + e.v); });
+  days.forEach((d, i) => { const r = el('rect', { x: x(i) - (W - pad.l - pad.r) / Math.max(1, days.length - 1) / 2, y: pad.t, width: (W - pad.l - pad.r) / Math.max(1, days.length - 1), height: H - pad.t - pad.b, fill: 'transparent' });
+    const t = document.createElementNS(SVGNS, 'title'); t.textContent = AZ.pretty(d) + ': ' + series.map(s => s.name + ' ' + (s.v[i] == null ? '–' : s.v[i])).join(' · '); r.appendChild(t); });
+  return svg;
+}
+const GRID_C = { all: ['#1F9D6B', '#fff'], some: ['#9FD5BD', '#0B4A30'], none: ['#F4C7CF', '#7A1F2E'], empty: ['#EEF0F4', '#8A8F9E'] };
+function gridCard(kid, st, per) {   // Done, day by day: green all, light some, pink none
+  const today = AZ.today(), week = per !== 'month';
+  const card = h('div', { class: 'card stack', style: 'gap:6px' }, h('b', { class: 'small', text: week ? 'Done, day by day' : 'Done, week by week' }));
+  if (!st.grid.length) { card.appendChild(h('div', { class: 'small muted', text: 'No routines in this stretch.' })); return card; }
+  const cols = week ? st.days.map(d => ({ label: 'MTWTFSS'[AZ.weekday(d) === 0 ? 6 : AZ.weekday(d) - 1], days: [d] })) : (() => { const out = []; st.days.forEach(d => { const wk = AZ.weekKey(d); let c = out.find(x => x.wk === wk); if (!c) out.push(c = { wk, label: AZ.pretty(wk).replace(/^\w+, /, '').replace(/^\w+ /, ''), days: [] }); c.days.push(d); }); return out; })();
+  card.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gl' }), ...cols.map(c => h('span', { class: 'gh', text: c.label }))));
+  st.grid.forEach(row => {
+    card.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gl', text: row.sl.id === 'anytime' ? 'Anytime' : row.sl.label }), ...cols.map(c => {
+      const cs = row.cells.filter(x => c.days.includes(x.d)), n = cs.reduce((s, x) => s + x.n, 0), dn = cs.reduce((s, x) => s + x.done, 0), fut = c.days.every(d => d > today);
+      const k = !n || fut ? 'empty' : dn === n ? 'all' : dn ? 'some' : (c.days.includes(today) ? 'empty' : 'none'), col = GRID_C[k];
+      return h('button', { class: 'gc', style: 'background:' + col[0] + ';color:' + col[1], disabled: !n, 'aria-label': row.sl.label + ', ' + (week ? AZ.dayName(c.days[0]) : 'week of ' + c.label) + ': ' + dn + ' of ' + n + ' done',
+        onclick: () => sheet(person(kid).name + ' · ' + row.sl.label + ' · ' + (week ? AZ.pretty(c.days[0]) : 'week of ' + c.label), b => { const l = h('div', { class: 'list' }); cs.flatMap(x => x.items).forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: (week ? '' : AZ.pretty(r.date) + ' · ') + statusOf(r) }))))); b.appendChild(l); }) }, n ? dn + '/' + n : '');
+    })));
+  });
+  card.appendChild(h('div', { class: 'small muted', text: 'Green = all done · light = some · pink = none · tap a square for the list' }));
+  return card;
+}
+function worthAWord(kid, st, prev) {   // rule-based: what to praise, what to ask about (no AI; Copy for Claude is there for more)
+  const praise = [], ask = [], nm = person(kid).name, sh = n => n.toLowerCase();
+  const morning = st.grid.find(r => r.sl.id === 'morning'); if (morning) { let run = 0; for (let i = morning.cells.length - 1; i >= 0; i--) { const c = morning.cells[i]; if (!c.n || c.d > AZ.today() || (c.d === AZ.today() && c.done < c.n)) continue; if (c.done === c.n) run++; else break; } if (run >= 3) praise.push(run + ' days in a row of the whole morning routine'); }
+  st.grid.forEach(r => { const n = r.cells.reduce((s, c) => s + c.n, 0), d = r.cells.reduce((s, c) => s + c.done, 0); if (n >= 5 && d / n >= .9 && r.sl.id !== 'morning') praise.push(r.sl.label + ': ' + Math.round(d / n * 100) + '% done'); if (n >= 5 && d / n < .6) ask.push(sh(r.sl.label === 'After school' ? 'after school' : r.sl.label + 's') + ': only ' + Math.round(d / n * 100) + '% done'); });
+  if (st.saved) praise.push('saved ' + money(st.saved));
+  if (st.kud.length) praise.push('caught being ' + andList([...new Set(st.kud.flatMap(k => k.traits || [k.trait]))]) + (st.kud.length > 1 ? ' (' + st.kud.length + ' times)' : ''));
+  if (prev && prev.pct != null && st.pct != null && st.pct - prev.pct >= 10) praise.push('up from ' + prev.pct + '% to ' + st.pct + '% done');
+  if (prev && prev.pct != null && st.pct != null && prev.pct - st.pct >= 10) ask.push('down from ' + prev.pct + '% to ' + st.pct + '% done');
+  st.missTop.filter(([, c]) => c >= 2).slice(0, 2).forEach(([t, c]) => ask.push(t + ': not done ' + c + ' times'));
+  st.partTop.filter(([, c]) => c >= 2).slice(0, 1).forEach(([t, c]) => ask.push(t + ': partial credit ' + c + ' times'));
+  if (st.skips.length >= 2) ask.push('asked to skip ' + st.skips.length + ' times' + (st.skipTop[0] && st.skipTop[0][1] > 1 ? ' (' + st.skipTop[0][0] + ' ×' + st.skipTop[0][1] + ')' : ''));
+  const card = h('div', { class: 'card stack word', style: 'gap:6px' }, h('div', { class: 'eyebrow', style: 'padding:0;color:var(--ac-ink)', text: 'Worth a word with ' + nm }));
+  card.appendChild(h('div', { class: 'small' }, '💬 ', h('b', { text: 'Praise: ' }), praise.length ? cap(praise.slice(0, 2).join('; ')) + '.' : 'showing up. Name one thing she did well, even small.'));
+  card.appendChild(h('div', { class: 'small' }, '🔎 ', h('b', { text: 'Ask about: ' }), ask.length ? cap(ask.slice(0, 2).join('; ')) + '. What got in the way?' : 'nothing stands out. Ask what felt easy this week.'));
+  return card;
+}
+function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+PARENT_VIEWS.dash = function (app) {
+  const who = dashWho(), per = CTX.per || 'week', back = CTX.back || 0, R = dashRange(per, back), P = dashRange(per, back + 1);
+  const ids = who === 'both' ? KIDS.map(k => k.id) : [who];
+  const set = ch => go('dash', Object.assign({ who, per, back }, ch));
+  app.appendChild(h('div', { class: 'between', style: 'margin-bottom:10px;gap:8px;flex-wrap:wrap' }, h('h1', { text: 'Dashboard' }),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Whose numbers' }, [...KIDS.map(k => [k.id, k.name]), ['both', 'Both']].map(([id, l]) => h('button', { class: who === id ? 'on' : '', 'aria-pressed': who === id ? 'true' : 'false', style: who === id ? 'background:' + (id === 'both' ? 'var(--ink)' : kidColor(id)) : '', onclick: () => { Local.set('dash_who', id); set({ who: id }); } }, l)))));
+  app.appendChild(h('div', { class: 'between', style: 'margin-bottom:12px;gap:8px' },
+    h('div', { class: 'seg' }, [['week', 'Week'], ['month', 'Month']].map(([id, l]) => h('button', { class: per === id ? 'on' : '', 'aria-pressed': per === id ? 'true' : 'false', onclick: () => set({ per: id, back: 0 }) }, l))),
+    h('div', { class: 'row', style: 'gap:4px' }, h('button', { class: 'btn ghost', 'aria-label': 'Earlier', style: 'width:44px;padding:0', onclick: () => set({ back: back + 1 }) }, '‹'), h('span', { class: 'small muted', style: 'min-width:96px;text-align:center', text: back ? R.label : per === 'week' ? 'this week' : 'this month' }), h('button', { class: 'btn ghost', 'aria-label': 'Later', style: 'width:44px;padding:0', disabled: !back, onclick: () => set({ back: back - 1 }) }, '›'))));
+  const col = h('div', { class: 'stack' }); app.appendChild(col);
+  const st = {}, pv = {}; ids.forEach(id => { st[id] = periodStats(id, R.from, R.to); pv[id] = periodStats(id, P.from, P.to); });
+  // Merit earned, against last time
+  const today = AZ.today(), live = R.to >= today, upTo = live ? daysIn(R.from, today).length : null;   // a week under way is compared with last week up to the same day
+  const tot = ids.reduce((s, id) => s + st[id].merit, 0), cash = ids.reduce((s, id) => s + st[id].cents, 0);
+  const was = ids.reduce((s, id) => s + (live ? earnedOn(id, P.from, AZ.addDays(P.from, upTo - 1)).merit : pv[id].merit), 0);
+  const days = daysIn(R.from, R.to), pdays = daysIn(P.from, P.to);
+  const series = who === 'both' ? ids.map(id => ({ name: person(id).name, color: kidColor(id), ink: 'color-mix(in srgb,' + kidColor(id) + ' 75%,#000)', v: cumMerit(id, days) }))
+    : [{ name: per === 'week' ? 'this week' : 'this month', color: kidColor(who), ink: 'color-mix(in srgb,' + kidColor(who) + ' 75%,#000)', v: cumMerit(who, days) }, { name: per === 'week' ? 'last week' : 'last month', color: '#7D8395', ink: '#555B6B', dash: true, v: cumMerit(who, pdays).slice(0, days.length) }];
+  const diff = tot - was;
+  col.appendChild(h('div', { class: 'card stack', style: 'gap:6px;border-top:5px solid ' + (who === 'both' ? 'var(--edge)' : kidColor(who)) },
+    h('div', { class: 'between' }, h('b', { text: 'Merit ' + (back ? 'in the ' + R.label : per === 'week' ? 'this week' : 'this month') }), h('span', { class: 'small muted', text: who === 'both' ? ids.map(id => person(id).name + ' ' + st[id].merit).join(' · ') : '' })),
+    h('div', { class: 'row', style: 'align-items:baseline;gap:10px' }, h('div', { style: 'font-family:var(--head);font-size:34px;font-weight:700;color:var(--merit)', text: String(tot) }),
+      h('div', { class: 'small', style: 'font-weight:700;color:' + (diff >= 0 ? 'var(--good)' : 'var(--bad)'), text: (diff ? (diff > 0 ? '+' : '−') + Math.abs(diff) + ' vs ' : 'same as ') + (per === 'week' ? 'last week' : 'last month') + (live ? ' by ' + (per === 'week' ? AZ.dayName(today) : 'the ' + ordinal(+today.slice(8))) : '') }), cash ? h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: '+' + money(cash) + ' cash' }) : null),
+    meritChart(series, days)));
+  // done grid
+  ids.forEach(id => { const g = gridCard(id, st[id], per); if (who === 'both') g.insertBefore(h('div', { class: 'small', style: 'font-weight:700' }, swatch(id), person(id).name + (st[id].pct != null ? ' · ' + st[id].pct + '% done' : '')), g.firstChild.nextSibling); else if (st[id].pct != null) g.firstChild.textContent += ' · ' + st[id].pct + '% done'; col.appendChild(g); });
+  // money and time
+  const sum = k => ids.reduce((s, id) => s + st[id][k], 0);
+  col.appendChild(h('div', { class: 'dtiles' }, [['Paid out', money(sum('paid')), 'cash'], ['Screen', mins(sum('screen')) || '0 min', 'used'], ['Saved', money(sum('saved')), sum('interest') ? '+' + money(sum('interest')) + ' interest' : 'locked in']].map(([k, v, s]) => h('div', { class: 'dtile' }, h('div', { class: 'k', text: k }), h('div', { class: 'v', text: v }), h('div', { class: 'small muted', text: s })))));
+  ids.forEach(id => col.appendChild(worthAWord(id, st[id], pv[id])));
+  col.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => copyForClaude(ids, R, st, pv) }, '📋 Copy for Claude'), h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => go('report', { back: per === 'week' ? back : 0 }) }, 'Full report ›')));
+  col.appendChild(h('div', { class: 'small muted', style: 'padding:0 4px', text: 'Copy for Claude puts a plain summary on your clipboard to paste into a chat with Claude for ideas. Nothing is sent from Stitch.' }));
+};
+function claudeText(ids, R, st, pv) {   // plain words, no names of people outside the family
+  const L = [], st_ = settings();
+  L.push('I’m a parent. Here’s how my daughters did with their chores and routines in Stitch, our family task app, from ' + AZ.pretty(R.from) + ' to ' + AZ.pretty(R.to) + '. Help me understand it and suggest what to praise and what to talk with each of them about. Keep it encouraging and practical.');
+  L.push('How it works: tasks earn Merit; ' + st_.meritPerDollar + ' Merit = $1, ' + st_.meritPer30 + ' Merit = 30 min of weekend screen time. Savings earn ' + st_.interestPct + '% every Sunday.');
+  ids.forEach(id => { const s = st[id], p = pv[id], nm = person(id).name;
+    L.push('', '## ' + nm);
+    L.push('Merit earned: ' + s.merit + ' (the period before: ' + p.merit + ')' + (s.cents ? '; cash earned ' + money(s.cents) : '') + '.');
+    if (s.pct != null) L.push('Routines done: ' + s.done + ' of ' + s.n + ' (' + s.pct + '%; before: ' + (p.pct == null ? 'n/a' : p.pct + '%') + ').');
+    s.grid.forEach(r => { const n = r.cells.reduce((a, c) => a + c.n, 0), d = r.cells.reduce((a, c) => a + c.done, 0); L.push('- ' + r.sl.label + ': ' + d + ' of ' + n); });
+    if (s.missTop.length) L.push('Not done: ' + s.missTop.slice(0, 6).map(([t, c]) => t + ' ×' + c).join(', ') + '.');
+    if (s.skips.length) L.push('Asked to skip: ' + s.skips.slice(0, 6).map(r => r.title + ' (“' + (r.skipWhy || '') + '”, ' + (excused(r) ? 'allowed' : r.skipNo ? 'still on' : 'waiting') + ')').join('; ') + '.');
+    if (s.partial.length) L.push('Partial credit: ' + s.partial.slice(0, 6).map(r => r.title + (r.partialWhy ? ' (“' + r.partialWhy + '”)' : '') + (r.fb && r.fb.reply ? ', she replied “' + r.fb.reply + '”' : '')).join('; ') + '.');
+    if (s.redone.length) L.push('Sent back to redo: ' + s.redone.length + '.');
+    if (s.kud.length) L.push('Caught being: ' + s.kud.map(k => k.trait).join(', ') + '.');
+    if (s.tut.length) L.push('Tutoring: ' + s.tut.length + ' sessions; effort ' + s.tut.map(t => t.effort).join(', ') + '; respect ' + s.tut.map(t => t.respect).join(', ') + '.');
+    L.push('Money: paid out ' + money(s.paid) + '; screen time used ' + (mins(s.screen) || '0 min') + '; saved ' + money(s.saved) + (s.interest ? ' plus ' + money(s.interest) + ' interest' : '') + '. In her bank now: ' + bank(id).merit + ' Merit, ' + money(bank(id).saved) + ' in savings' + (get_goal(id) ? ' toward ' + get_goal(id).title + ' (' + money(get_goal(id).cents) + ')' : '') + '.');
+  });
+  return L.join('\n');
+}
+function copyForClaude(ids, R, st, pv) {
+  const t = claudeText(ids, R, st, pv);
+  const show = () => sheet('Copy for Claude', b => { const ta = h('textarea', { class: 'f', rows: 12, readonly: true }); ta.value = t; b.append(h('div', { class: 'small muted', text: 'Select all and copy, then paste it into a chat with Claude.' }), ta); setTimeout(() => { ta.focus(); ta.select(); }, 50); });
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => toast('Copied · paste it into a chat with Claude'), show); else show();
 }
 PARENT_VIEWS.report = function (app) {
   const back = CTX.back || 0, today = AZ.today(), wk = AZ.addDays(AZ.weekKey(today), -7 * back), end = AZ.addDays(wk, 6);
