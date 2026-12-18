@@ -4,6 +4,10 @@ The Ortiz family's task, Extras and Merit-bank app. Parents (Chris, Kat) send an
 
 > **This repo will be public** (GitHub Pages on a free account). Keep names of people outside the family (the girls' tutor, teachers) and any token or key out of every tracked file. Family data lives only in the private Gist.
 
+## Deploying = pushing to `main`
+
+GitHub Pages serves `main` at https://ortizzle.github.io/stitch/. **Chris's standing instruction (Dec 18, 2026): always publish** once a change is finished and every test suite passes; don't wait for an OK. **Exception:** if his message asks a question that needs clarifying, answer it and don't publish until he replies. Still mention alternatives worth considering when reporting what was published. Work on the branch, test, then fast-forward `main`. Pages takes about a minute; closing and reopening the app picks it up.
+
 ## Shape of the code
 
 - **`index.html` is the whole app**: inline CSS and JS, no build step. Sections are marked `// ────`: helpers, dates, storage, sync, people/settings, routine library, instances, doing things, Bank, other apps, Next up, then UI (modal/toast, kid screens, parent screens, sample data, boot).
