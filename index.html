@@ -168,6 +168,8 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .foldhead{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;padding:0;min-height:44px;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .foldhead .ft{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 .foldhead .chev{font-size:20px;color:var(--muted)}
+.howrow{display:flex;gap:12px;align-items:flex-start;padding:4px 0}
+.howrow .hi{font-size:22px;line-height:1.2;width:28px;flex:none;text-align:center}
 .dtab{display:grid;gap:4px 8px;align-items:center}
 .dtab .dh{font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);text-align:right}
 .dtab .dh:first-child{text-align:left}
@@ -301,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v36 · theme and phone stay open';
+const APP_VERSION = 'v37 · how timed tasks work';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1096,6 +1098,7 @@ KID_VIEWS.today = function (app) {
   // Next up
   const up = nextUp(list).filter(r => !winNow.includes(r)), queue = up.filter(r => !SKIP.has(r.id)), nx = queue[0] || up[0];
   if (nx) col.appendChild(nextCard(nx, kid));
+  if (nx && isTimedTask(nx) && !Local.get('how_kid_seen', '') && !PREVIEW && !PEEK) setTimeout(() => { if (!document.querySelector('.modal-overlay') && VIEW === 'today') howItWorksKid(nx); }, 600);   // once per phone, the first time she meets one
   const sc = schoolCard(kid); if (sc) col.appendChild(sc);
   const tc = tutorKidCard(kid, today); if (tc) col.appendChild(tc);
   // Open extras (first to take it)
@@ -1138,12 +1141,43 @@ function nextCard(r, kid) {
   if (r.note) card.appendChild(h('div', { class: 'note' }, h('b', { text: (r.from ? person(r.from).title + "'s" : 'A') + ' note for today' }), r.note));
   if (r.steps && r.steps.length) card.appendChild(stepsBar(r));
   if (r.owed) card.appendChild(h('div', { class: 'small muted', text: 'Owed: it stays on your list until it’s done. Quick means more.' }));
+  if (isTimedTask(r)) card.appendChild(h('button', { class: 'btn link', style: 'align-self:flex-start;min-height:40px;padding:0', onclick: () => howItWorksKid(r) }, 'ⓘ How this works'));
   card.appendChild(h('div', { class: 'row' },
     h('button', { class: 'btn big', style: 'flex:1', onclick: () => timed || (r.photo && !r.fb) ? go('task', { id: r.id }) : (r.signoff || deepLink(r, kid) || r.photo) ? expectSheet(r, kid) : quickDone(r) }, r.status === 'started' ? 'Keep going' : timed ? 'Start · lock in ' + fmtPay(r, payNow(r)) : 'Done'),
     h('button', { class: 'btn ghost', style: 'min-height:52px', onclick: () => { SKIP.add(r.id); render(); } }, 'Later')));
   // passing or asking to skip, in plain sight (Chris, Dec 17, 2026: "I just see done and later"); it used to hide behind Later
   if (canPass(r) || canAskSkip(r)) card.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => passSheet(r, kid) }, canPass(r) ? 'Don’t want this one? Pass on it ›' : 'Can’t do it today? Ask to skip ›'));
   return card;
+}
+// How a timed / “the sooner, the more” task works, in plain words (Chris, Dec 18, 2026: a pop-up for the girls, and one for the adults)
+function isTimedTask(r) { return !!((r.steps && r.steps.length) || r.est); }
+function howItWorksKid(r) {
+  const lock = r.est ? Math.round(r.est * settings().lockFactor) : 0, steps = r.steps || [];
+  sheet('How this one works', b => {
+    const L = [];
+    if (steps.length) L.push(['⏱', 'The sooner you finish, the more it pays.', steps.map((s, i) => fmtPay(r, s.amt) + ' if you start by ' + whenStep(s.at)).join(' · ') + '.']);
+    if (r.est) L.push(['🔒', 'Tap Start to lock in what it’s worth right now.', 'A timer starts. You have about ' + mins(lock) + ' to finish' + (steps.length > 1 ? '; if it takes longer than that, it drops to the next amount.' : '.') + ' Tap Finished when you’re done.']);
+    else if (steps.length) L.push(['✅', 'Tap Done when it’s finished.', 'It pays what it’s worth at that moment.']);
+    if (r.owed) L.push(['📌', 'This one is owed.', 'If the last time passes, it pays nothing, but it stays on your list until it’s done. Quick means more.']);
+    else if (steps.length) L.push(['⌛', 'After the last time, it’s gone.', 'Unless you already started it, then you can still finish.']);
+    if (r.photo) L.push(['📷', 'It needs a photo.', 'Take one when you finish so Mom or Dad can see it.']);
+    L.push(['🙋', 'Can’t do it?', canPass(r) ? 'Pass on it, and Mom or Dad can offer it to someone else.' : r.owed ? 'Talk to Mom or Dad.' : 'Ask to skip, and say why.']);
+    L.forEach(([ic, t, d]) => b.appendChild(h('div', { class: 'howrow' }, h('span', { class: 'hi', 'aria-hidden': 'true', text: ic }), h('div', null, h('b', { text: t }), h('div', { class: 'small muted', text: d })))));
+    if (steps.length) b.appendChild(stepsBar(r));
+  });
+  Local.set('how_kid_seen', '1');
+}
+function howItWorksParent() {
+  const f = settings().lockFactor;
+  sheet('How “the sooner, the more” works', b => {
+    [['⏱', 'Price steps', 'Each step is a time (today, tomorrow or later this week) and what it pays if she starts by then. The first step should pay the most.'],
+     ['🔒', 'The timer (“About how long”)', 'If you set a time, she taps Start to lock in that moment’s price, and a timer runs. The price holds for ' + f + '× your estimate (30 min → ' + Math.round(30 * f) + ' min); past that it drops one step. She taps Finished, and how long it took goes in her record.'],
+     ['✅', 'No timer', 'She just taps Done, and it pays what it’s worth at that moment.'],
+     ['📌', 'Owed', 'For a mess she made: after the last step it pays nothing but stays on her list until it’s done. Owed tasks can’t be passed or skipped.'],
+     ['⌛', 'Not owed', 'After the last step it disappears if nobody started it. A started one can still be finished.'],
+     ['👭', 'First to take it', 'Send to both girls and whoever taps I’ll take it gets it.'],
+     ['⚡', 'Side quest', 'Every task you send (except Owed) shows as a side quest: a card on her Today and its own category in reports.']]
+      .forEach(([ic, t, d]) => b.appendChild(h('div', { class: 'howrow' }, h('span', { class: 'hi', 'aria-hidden': 'true', text: ic }), h('div', null, h('b', { text: t }), h('div', { class: 'small muted', text: d }))))); });
 }
 function stepsBar(r) {
   const now = Date.now(), wrap = h('div', { class: 'stack', style: 'gap:6px' }), bar = h('div', { class: 'steps' }), lab = h('div', { class: 'between small muted' });
@@ -1206,6 +1240,7 @@ KID_VIEWS.task = function (app) {
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   col.appendChild(h('h1', { style: 'text-align:center;font-size:26px', text: r.title }));
   if (r.note) col.appendChild(h('div', { class: 'note' }, h('b', { text: 'Note' }), r.note));
+  if (isTimedTask(r) && !isDone(r)) col.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:40px', onclick: () => howItWorksKid(r) }, 'ⓘ How this works'));
   if (isDone(r)) { col.appendChild(h('div', { class: 'card', style: 'text-align:center' }, h('div', { style: 'font-family:var(--head);font-size:34px;font-weight:700;color:var(--good)', text: fmtPay(r, r.earned) }), h('div', { class: 'muted', text: 'Done at ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + (r.verified ? ' · checked ✓' : ' · Mom or Dad checks it tonight') }))); return; }
   if (r.steps && r.steps.length) col.appendChild(h('div', { class: 'card stack', style: 'gap:8px' }, r.status === 'started' ? h('div', { class: 'between small' }, h('span', { class: 'muted', text: 'Started ' + AZ.clock(r.startedAt) }), h('b', { style: 'color:var(--good)', text: '✓ ' + fmtPay(r, r.lockedAmt) + ' locked in' })) : null, stepsBar(r)));
   const ring = h('div', { class: 'timer' }), inner = h('div'); ring.appendChild(inner);
@@ -1941,6 +1976,7 @@ function sendSheet(opts) {
       body.appendChild(h('button', { class: 'toggle' + (f.steps ? ' on' : ''), onclick: () => { f.steps = !f.steps; if (f.steps && !f.s[0].t) { const now = AZ.nowMin(), at = m => ({ t: hhmm(m), d: m >= 1440 ? AZ.addDays(AZ.today(), 1) : AZ.today() }); f.s = [Object.assign(at(now + 60), { amt: f.amt }), Object.assign(at(now + 120), { amt: Math.round(f.amt / 2 / unit) * unit })]; } draw(); } }, 'The sooner, the more it pays', h('i')));
       if (f.steps) f.s.forEach((st, i) => body.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' }, h('span', { class: 'small', style: 'width:100%', text: i ? 'Then by' : 'Done by' }), stepDay(st), h('input', { class: 'f', type: 'time', value: st.t, style: 'flex:1;min-width:96px', 'aria-label': 'Time', onchange: e => { st.t = e.target.value; } }), h('input', { class: 'f', type: 'number', inputmode: 'decimal', style: 'width:96px', value: f.pay === 'usd' ? st.amt / 100 : st.amt, onchange: e => { st.amt = f.pay === 'usd' ? Math.round(parseFloat(e.target.value) * 100) : parseInt(e.target.value, 10) || 0; } }))));
       if (f.steps) body.appendChild(h('div', { class: 'small muted', text: f.owed ? 'After the last step it pays nothing but stays on the list.' : 'After the last step it expires if nobody started it.' }));
+      if (f.steps) body.appendChild(h('button', { class: 'btn link', style: 'align-self:flex-start;min-height:40px;padding:0', onclick: () => howItWorksParent() }, 'ⓘ How this works'));
       body.appendChild(h('div', { class: 'eyebrow', style: 'padding:0', text: 'About how long?' }));
       body.appendChild(h('div', { class: 'chips' }, [null, 10, 15, 30, 45, 60, 90].map(m => h('button', { class: 'chip' + (f.est === m ? ' on' : ''), onclick: () => { f.est = m; draw(); } }, m ? mins(m) : 'No timer'))));
       body.appendChild(h('div', { class: 'eyebrow', style: 'padding:0', text: 'Who' }));
