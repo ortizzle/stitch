@@ -211,7 +211,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => put({ id: 'profile_sedona', type: 'profile', theme: 'clean', house: colorName('sedona') }));
   // locking activity: Clear all activity goes away for good
   await p.evaluate(() => { Local.set('me', 'chris'); Local.set('set_open', '[]'); PARENT_UNLOCKED = true; go('settings'); }); await p.waitForTimeout(150);
-  ok(await p.evaluate(() => document.querySelectorAll('.card.fold .foldhead[aria-expanded="false"]').length >= 5 && !document.querySelector('#app').textContent.includes('Tokens for $1')), 'Settings starts folded: one line per card (v32)');
+  ok(await p.evaluate(() => document.querySelectorAll('.card.fold .foldhead[aria-expanded="false"]').length >= 4 && /Your theme[\s\S]*Crayon/.test(document.querySelector('#app').innerText) && /Whose phone is this\?[\s\S]*Sedona/.test(document.querySelector('#app').innerText) && !document.querySelector('#app').textContent.includes('Tokens for $1')), 'Settings: theme and whose phone open, the rest one line each (v36)');
   ok(/50 tokens = \$1/.test(await p.locator('.foldhead:has-text("Rates")').innerText()), 'folded Rates still says the rate');
   await p.click('.foldhead:has-text("Start fresh")'); await p.waitForTimeout(100);
   ok(await p.locator('button:has-text("Clear all activity")').count() === 1, 'before the lock, Clear all activity is offered');

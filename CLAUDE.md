@@ -224,3 +224,7 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - **Done, day by day has %**: a **Week** (or **Month**) column with each part of the day's % done, and an **All** row with each day's % and the overall % (`pctBtn`).
 - **Drill down** (Chris: “like a business analyst who might want to audit”). Every number in those tables, the big token number, every square and % in the grid, and chips under Worth a word (“Not done · Study time · 5 ›”, Partial credit, Skip requests) open `auditSheet`: the lines behind it with date and time and a total (`earnedItems` are exactly the lines `earnedOn` adds up). A line that's a task opens `parentTaskSheet`.
 - **A missed bin night is a yes or no** (Chris: “It should just be a yes or no”). After 7 AM the row says “Did you take it out? Tap to say”; `winAskSheet` asks “Did you take out the recycling last night or this morning?” with **Yes, I did** (done, `claimed`, so a parent confirms in Tonight's check) and **No, I didn’t** (`missed`, by her).
+
+## v36 (Dec 18, 2026)
+
+- **Your theme and Whose phone is this? always stay open** in Settings (Chris: “These options can remain open. I use them often”). The other cards still fold.

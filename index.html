@@ -301,7 +301,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v35 · tables and drill-downs';
+const APP_VERSION = 'v36 · theme and phone stay open';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -2641,9 +2641,9 @@ function reportCard(kid, wk, end) {
 PARENT_VIEWS.settings = function (app) {
   app.appendChild(h('h1', { style: 'margin-bottom:12px', text: 'Settings' }));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
-  col.appendChild(foldCard('theme', 'Your theme', (THEMES.find(t => t.id === themeOf(me())) || {}).name || '', themeCard(me())));
+  col.appendChild(themeCard(me()));   // theme and whose phone always stay open (Chris, Dec 18, 2026: "I use them often")
   // who is this phone
-  col.appendChild(foldCard('phone', 'Whose phone is this?', person(me()).name, h('div', { class: 'card stack' }, h('b', { text: 'Whose phone is this?' }), h('div', { class: 'chips' }, PEOPLE.map(p => h('button', { class: 'chip' + (me() === p.id ? ' on' : ''), onclick: () => { Local.set('me', p.id); PARENT_UNLOCKED = false; go(p.role === 'parent' ? 'family' : 'today'); } }, p.name))))));
+  col.appendChild((h('div', { class: 'card stack' }, h('b', { text: 'Whose phone is this?' }), h('div', { class: 'chips' }, PEOPLE.map(p => h('button', { class: 'chip' + (me() === p.id ? ' on' : ''), onclick: () => { Local.set('me', p.id); PARENT_UNLOCKED = false; go(p.role === 'parent' ? 'family' : 'today'); } }, p.name))))));
   // rates
   const st = settings();
   col.appendChild(foldCard('rates', 'Rates', st.meritPerDollar + ' tokens = $1 · ' + st.meritPer30 + ' = ' + blockMin() + ' min of screen', h('div', { class: 'card stack' }, h('b', { text: 'Rates' }),
