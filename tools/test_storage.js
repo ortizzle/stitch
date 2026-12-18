@@ -14,7 +14,7 @@ const row = p => p.locator('#app .item:has-text("Brush your teeth"):not(:has-tex
   ok(await p.evaluate(() => KV.ok && !!get('k_old') && !localStorage.getItem('stitch_data')), 'old localStorage records move to IndexedDB and free the shared space');
   // 2. fill the shared storage, then tick a task: it must survive a reopen
   await p.evaluate(fill);
-  await row(p).first().click(); await p.waitForTimeout(800);
+  await row(p).first().click(); await p.waitForTimeout(300); await p.click('.modal-box button:has-text("Done · ")'); await p.waitForTimeout(800);
   await p.reload(); await p.waitForTimeout(1500);
   ok(await row(p).count() === 0 && await p.evaluate(() => { const r = listFor('sedona', AZ.today()).find(x => x.taskId === 'task_teeth_am'); return r && isDone(r) && r.earned === 5; }), 'with localStorage full, a ticked task is still done after reopening');
   // 3. sync keys saved while localStorage is full are kept

@@ -158,3 +158,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 ## v25 (Dec 17, 2026)
 
 - **Ask to skip / Pass, in plain sight** (Chris: “I'm not seeing where it says pass on a task. I just see done and later”). It used to hide behind Next up's **Later** sheet. Now **Later** just moves on, and under Done / Later the card shows **Can't do it today? Ask to skip ›** (routines) or **Don't want this one? Pass on it ›** (Extras), opening `passSheet`. Owed tasks show neither. A task further down the list reaches Next up when she taps Later on the ones above it.
+
+## v26 (Dec 18, 2026)
+
+- **Every task offers Done or Ask to skip** (Chris: “if someone wants to do a task that's shown later … only during the next up task can you actually select later, let alone to skip it”). Tapping a row in her list used to tick it at once unless the routine had a “What's expected” note; now every row opens `expectSheet`: what's expected (if any), **Done · +N** (or the self-checking app's options), and a full-size **Can't today? Ask to skip** (routines) / **Pass on this one** (Extras). Timed tasks and tasks needing a photo still open their task screen; Next up keeps its one-tap Done. One extra tap per task in exchange for a consistent choice.

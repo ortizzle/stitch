@@ -16,7 +16,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_pack'); return r.earned === 1; }), 'Howler Pack is worth 1');
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_jar'); return r && isDone(r) && r.earned === 5 && !JSON.stringify(DB.records).includes('secret'); }), 'Wonder Jar ticks itself for 5 and its words never reach Stitch');
   // tap a routine row → done, persists, undo works
-  const row = p.locator('.item:has-text("Make your bed")'); if (await row.count()) await row.first().click(); else await p.click('.next .btn.big');
+  const row = p.locator('.item:has-text("Make your bed")');
+  if (await row.count()) { await row.first().click(); await p.waitForTimeout(150);
+    ok(await p.locator('.modal-box button:has-text("Done · ")').count() === 1 && await p.locator('.modal-box button:has-text("Ask to skip")').count() === 1, 'tapping a task in the list offers Done and Ask to skip');
+    await p.click('.modal-box button:has-text("Done · ")'); }
+  else await p.click('.next .btn.big');
   await p.waitForTimeout(200);
   const doneN = await p.evaluate(() => listFor('river', AZ.today()).filter(isDone).length);
   ok(doneN >= 2, 'tapping a task marks it done');

@@ -197,7 +197,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v25 · ask to skip, in plain sight';
+const APP_VERSION = 'v26 · every task: Done or Ask to skip';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -819,7 +819,7 @@ function expectSheet(r, kid) {
       b.appendChild(h('div', { class: 'small muted', text: r.auto === 'pack' ? 'This one ticks itself when a workout is in the Howler Pack, even one someone else logged for you.' : 'This one ticks itself when you finish in the app.' }));
       b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); claimSheet(r, kid); } }, r.auto === 'pack' ? 'I moved, but it’s not in the Pack' : 'I did it without the app'));
     }
-    const pl = passLink(r, kid); if (pl) b.appendChild(h('div', { onclick: () => close() }, pl));
+    if (canPass(r) || canAskSkip(r)) b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); passSheet(r, kid); } }, canPass(r) ? 'Pass on this one' : 'Can’t today? Ask to skip'));
   });
 }
 
@@ -928,8 +928,7 @@ function tapItem(r, kid) {
   if (r.auto && !isDone(r)) { expectSheet(r, kid); return; }   // open the app, or say she did it another way (Chris, Dec 17, 2026)
   if (isDone(r)) { if (r.auto_done || r.verified) return; sheet(r.title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Marked done at ' + AZ.clock(r.finishedAt) + '.' })); b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { undoTask(r); close(); render(); } }, 'Not done yet · undo')); }); return; }
   if ((r.steps && r.steps.length) || r.est || r.photo || r.status === 'started') { go('task', { id: r.id }); return; }
-  if (r.how || r.signoff || r.note) { expectSheet(r, kid); return; }
-  quickDone(r);
+  expectSheet(r, kid);   // every row opens the same sheet: Done, and Ask to skip / Pass (Chris, Dec 17, 2026: rows further down had no way to skip)
 }
 function quickDone(r) {
   const before = DB.records[r.id] ? Object.assign({}, DB.records[r.id]) : null;
