@@ -16,11 +16,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const B = () => p.evaluate(() => { const x = bank('river'); return [x.merit, x.cents, x.screen, x.held]; });
   ok(JSON.stringify(await B()) === '[450,100,0,0]', 'an older swap still counts: ' + JSON.stringify(await B()));
   const txt = () => p.evaluate(() => document.body.innerText);
-  ok(/Merit in your bank/.test(await txt()) && /500 earned in all/.test(await txt()), 'the bank shows her balance and what she has earned');
-  ok(/Could be \$9 or 1 h 30 screen time/.test(await txt()), 'it shows what her Merit could be');
-  ok(/What do you want to do with your Merit\?/.test(await txt()), 'it asks what she wants to do with her Merit');
+  ok(/RIVER’S BANK/.test(await txt()) && /500 earned in all/.test(await txt()), 'the bank shows her balance and what she has earned');
+  ok(/That could be \$9, or 1 h 30 screen time/.test(await txt()), 'it shows what her Merit could be');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.acts .act')].map(b => b.textContent).join() === '🎯Save,💵Cash,📺Screen,🧮Plan'), 'four round buttons: Save, Cash, Screen, Plan (v28)');
   // choose screen time, how much
-  await p.click('#withdraw button:has-text("Screen time")'); await p.waitForTimeout(100);
+  await p.click('.act:has-text("Screen")'); await p.waitForTimeout(100);
   await p.click('#withdraw button[aria-label="More"]'); await p.waitForTimeout(100);
   ok(/1 h/.test(await p.locator('#withdraw').innerText()) && /for 300 Merit/.test(await p.locator('#withdraw').innerText()) && /still have 150 Merit/.test(await p.locator('#withdraw').innerText()), 'how much: 1 h for 300 Merit, 150 left');
   await p.click('#withdraw button:has-text("Ask Mom or Dad")'); await p.waitForTimeout(150);
@@ -48,9 +48,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => { const n = all('swap').length; askWithdraw('river', 'usd', 99); return all('swap').length === n; }), 'a withdrawal bigger than her bank is refused');
   // savings: lock Merit toward a goal
   await p.evaluate(() => { put({ id: 'goal_river', type: 'goal', kid: 'river', title: 'Earbuds', cents: 1600 }); CTX.wd = null; go('bank'); }); await p.waitForTimeout(150);
-  ok(/Lock in your first dollar/.test(await txt()) && /🔒 \$0\.00 \/ \$16\.00|🔒 \$0 \/ \$16/.test(await txt()), 'the goal counts only locked savings');
-  ok(await p.locator('#withdraw button:has-text("Save for Earbuds")').count() === 1, 'Savings is the third choice, named for her goal');
-  await p.click('#withdraw button:has-text("Save for Earbuds")'); await p.waitForTimeout(100);
+  ok(/\$0 \/ \$16/.test(await txt()) && /You put in \$0\b/.test(await txt()), 'the goal counts only locked savings');
+  await p.click('.act:has-text("Save")'); await p.waitForTimeout(100);
+  ok(/Save for Earbuds · how much\?/.test(await p.locator('#withdraw').innerText()), 'Save is named for her goal');
   for (let i = 0; i < 3; i++) await p.click('#withdraw button[aria-label="More"]');
   ok(/Your savings would be \$4/.test(await p.locator('#withdraw').innerText()), 'it shows where her savings would be');
   await p.click('#withdraw button:has-text("Lock it in savings")'); await p.waitForTimeout(150);
