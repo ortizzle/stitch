@@ -88,6 +88,9 @@ textarea.f{resize:vertical}
 .todaypill{border:0;background:var(--merit-bg);color:var(--merit);border-radius:16px;padding:6px 12px;min-height:48px;text-align:center;font-family:inherit;cursor:pointer}
 .todaypill .l{font-size:11px;font-weight:800;letter-spacing:.05em}
 .todaypill .v{font-family:var(--head);font-size:22px;font-weight:700;line-height:1.1;display:flex;align-items:center;gap:4px;justify-content:center}
+.questcard{background:linear-gradient(135deg,#4B2BB8,#C2367F);color:#fff;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 22px rgba(75,43,184,.28)}
+.questcard .qk{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.questcard .pill{background:#fff!important;color:#3B2A00!important}
 .winb{display:flex;background:#E9F3FF;flex-direction:row;align-items:center;gap:12px;border:0}
 .winb .ic{font-size:30px;line-height:1}
 .winb .btn{background:#1a4a7a;min-height:44px}
@@ -492,8 +495,8 @@ const SLOTS = [
   { id: 'anytime', label: 'Anytime today', end: 23 * 60 + 59 },
 ];
 const slotOf = id => SLOTS.find(s => s.id === id) || SLOTS[3];
-const CAT_IC = { home: '🏠', hygiene: '🪥', school: '📚', body: '🏃', pets: '🐕', kitchen: '🍽️', room: '🛏️', heart: '💛', extra: '⭐', kind: '💛' };   // icons in her Bank statement
-const CATS = { home: 'Around the house', hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
+const CAT_IC = { quest: '⚡', home: '🏠', hygiene: '🪥', school: '📚', body: '🏃', pets: '🐕', kitchen: '🍽️', room: '🛏️', heart: '💛', extra: '⭐', kind: '💛' };   // icons in her Bank statement
+const CATS = { quest: 'Side quests', home: 'Around the house', hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
 const DEFAULTS = { meritPerDollar: 50, meritPer30: 100, screenBlock: 45, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50, interestPct: 2, interestCapDollars: 0 };
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
@@ -924,6 +927,21 @@ function earnedOn(kid, from, to) {   // Merit and cash she earned on these days:
   all('tutor').forEach(t => { if (t.kid === kid && t.bonus && inR(t.at)) merit += t.bonus; });
   return { merit, cents };
 }
+// Side quests (Chris, Dec 18, 2026: "a notification and special type of category… help these stand out. Same for the pitching of a job")
+function isQuest(r) { return !!(r.quest || r.cat === 'quest' || r.pitch); }
+function questSeen() { try { return JSON.parse(Local.get('quest_seen', '[]') || '[]'); } catch (e) { return []; } }
+function newQuests(kid) { const seen = questSeen(), cut = Date.now() - 7 * 864e5; return all('inst').filter(r => isQuest(r) && (r.kid === kid || (r.kids && r.kids.includes(kid) && !r.claimedBy)) && !isDone(r) && !gone(r) && !expired(r) && !seen.includes(r.id) && (typeof r.sent === 'number' ? r.sent : r.updatedAt || 0) > cut); }
+function markQuestSeen(id) { const s = questSeen().concat(id).slice(-200); Local.set('quest_seen', JSON.stringify(s)); }
+function questCard(r, kid) {
+  const from = person(r.from || 'chris'), mine = r.pitch && !r.kids;
+  return h('div', { class: 'questcard' },
+    h('div', { class: 'qk', text: mine ? '⚡ Your pitch is a side quest!' : '⚡ New side quest from ' + (from.title || from.name) + '!' }),
+    h('div', { class: 'between', style: 'gap:8px' }, h('b', { style: 'font-size:18px', text: r.title }), payBadge(r)),
+    r.note ? h('div', { class: 'small', text: r.note }) : null,
+    r.kids ? h('div', { class: 'small', style: 'opacity:.85', text: 'First to take it gets it.' }) : null,
+    h('div', { class: 'row' }, h('button', { class: 'btn', style: 'flex:1;background:#fff;color:#3B2A00', onclick: () => { markQuestSeen(r.id); const x = r.kids && !r.claimedBy ? claim(r, kid) : r; ((x.steps && x.steps.length) || x.est || x.photo) ? go('task', { id: x.id }) : render(); } }, r.kids && !r.claimedBy ? 'I’ll take it' : 'Let’s go'),
+      h('button', { class: 'btn ghost', style: 'flex:none;background:transparent;color:#fff;border-color:rgba(255,255,255,.6)', onclick: () => { markQuestSeen(r.id); render(); } }, 'Later')));
+}
 function winBanner(r) {   // trash / recycling night (Chris, Dec 18, 2026: from 4 PM; out after 6 PM, the HOA rule; before 7 AM)
   const rec = /recycl/i.test(r.title), what = rec ? 'Recycling night!' : /trash/i.test(r.title) ? 'Trash night!' : r.title;
   return h('div', { class: 'card winb' }, h('div', { class: 'ic', 'aria-hidden': 'true', text: r.icon || (rec ? '♻️' : '🗑️') }),
@@ -1012,6 +1030,7 @@ KID_VIEWS.today = function (app) {
     h('button', { class: 'todaypill', 'aria-label': 'Earned today: ' + te.merit + ' tokens' + (te.cents ? ' and ' + money(te.cents) : '') + '. Open your Bank', onclick: () => go('bank') }, h('div', { class: 'l', text: 'TODAY' }), h('div', { class: 'v' }, '+' + te.merit, coin(20)), te.cents ? h('div', { class: 'small', style: 'font-weight:700;color:var(--cash)', text: '+' + money(te.cents) }) : null)));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   notesFor(kid).forEach(r => col.appendChild(noteCard(r)));
+  newQuests(kid).forEach(r => col.appendChild(questCard(r, kid)));
   const winNow = list.filter(r => r.win && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask' && winState(r) === 'open');   // trash / recycling night, from 4 PM until 7 AM
   winNow.forEach(r => col.appendChild(winBanner(r)));
   { const tr = dayTrail(kid, list); if (tr) col.appendChild(tr); }
@@ -1090,6 +1109,7 @@ function itemRow(r, kid) {
   const sub = [];
   if (r.auto) sub.push(r.auto === 'pack' || r.auto === 'jar' ? 'Tap to open · checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min · tap to open · checks itself');
   if (r.kind === 'weekly' && !d) sub.push(AZ.today() <= r.due ? 'All the tokens through ' + AZ.dayName(r.due) : 'Half the tokens today, last chance');
+  if (isQuest(r)) sub.unshift('⚡ Side quest');
   if (r.win && !d) sub.push(winLine(r));
   if (r.by && !d) sub.push('By ' + AZ.hm12(r.by) + ' for +' + settings().ontime + ' extra');
   if (d && r.quality === 'partial') sub.push(r.partialWhy ? 'Partial credit: ' + r.partialWhy : 'Partial credit · do it fully next time for all of it');
@@ -1680,7 +1700,7 @@ PARENT_VIEWS.family = function (app) {   // direction B (Chris, Dec 18, 2026: co
   const ck = checkItems(today).length;
   col.appendChild(h('button', { class: 'btn ghost big', onclick: () => go('check') }, ck ? 'Tonight’s check · ' + plural(ck, 'item') + ' to look over' : 'Tonight’s check'));
   const open = all('inst').filter(r => r.kind === 'extra' && !isDone(r) && !expired(r) && r.status !== 'rejected' && !gone(r));
-  if (open.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open extras' })); const l = h('div', { class: 'list' }); open.forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: (r.claimedBy ? person(r.claimedBy).name : r.kids ? 'Either girl' : person(r.kid).name) + (r.status === 'started' ? ' · started' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, payNow(r)) })))); col.appendChild(l); }
+  if (open.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open side quests and extras' })); const l = h('div', { class: 'list' }); open.forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: (r.claimedBy ? person(r.claimedBy).name : r.kids ? 'Either girl' : person(r.kid).name) + (r.status === 'started' ? ' · started' : '') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, payNow(r)) })))); col.appendChild(l); }
 };
 function famTile(kid, today) {   // what she earned today, how much is done, when her phone last synced
   const list = listFor(kid, today).filter(r => r.kind !== 'weekly' && !gone(r) && !excused(r)), done = list.filter(isDone).length, e = earnedOn(kid, today), ph = get('phone_' + kid);
@@ -1873,7 +1893,7 @@ function sendSheet(opts) {
     const send = () => {
       if (!f.title.trim()) { toast('What needs doing?'); return; }
       const today = AZ.today(), steps = f.steps ? f.s.filter(s => s.t).map(s => ({ at: AZ.at(today, s.t) < Date.now() && s.t < '04:00' ? AZ.at(AZ.addDays(today, 1), s.t) : AZ.at(today, s.t), amt: s.amt })).sort((a, c) => a.at - c.at) : null;
-      const base = { type: 'inst', kind: 'extra', title: f.title.trim(), note: f.note.trim() || null, pay: f.pay, merit: steps ? steps[0].amt : f.amt, steps, owed: f.owed, photo: f.photo, est: f.est, slot: f.slot, date: today, sent: true, from: me(), cat: 'extra', status: 'open' };
+      const base = { type: 'inst', kind: 'extra', title: f.title.trim(), note: f.note.trim() || null, pay: f.pay, merit: steps ? steps[0].amt : f.amt, steps, owed: f.owed, photo: f.photo, est: f.est, slot: f.slot, date: today, sent: Date.now(), from: me(), cat: f.owed ? 'extra' : 'quest', quest: !f.owed, status: 'open' };   // a task a parent adds is a side quest (Chris, Dec 18, 2026); an owed one isn't a treat
       if (f.who === 'first') put(Object.assign({ id: rid('x'), kids: KIDS.map(k => k.id) }, base));
       else (f.who === 'both' ? KIDS.map(k => k.id) : [f.who]).forEach(k => put(Object.assign({ id: rid('x'), kid: k }, base)));
       close(); render(); toast('Sent');
