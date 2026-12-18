@@ -1,7 +1,7 @@
 {
   "name": "Stitch",
   "short_name": "Stitch",
-  "description": "The Ortiz family's tasks, extras and Merit bank",
+  "description": "The Ortiz family's tasks, extras and token bank",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.goto(URL); await p.waitForTimeout(400);
   await p.click('.modal-box button:has-text("Sedona")'); await p.waitForTimeout(300);
   await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove());
-    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 150 Merit per 30 min
+    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 150 tokens per 30 min
     put({ id: 'a1', type: 'adjust', kid: 'sedona', kind: 'merit', amt: 1500, by: 'kat', at: Date.now() });
     put({ id: 'goal_sedona', type: 'goal', kid: 'sedona', title: 'Earbuds', cents: 2500 });
     askWithdraw('sedona', 'save', 10); accrueInterest(); });
@@ -46,19 +46,19 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
   await p.locator('#goal').screenshot({ path: process.env.SHOT || '/tmp/interest.png' });
   // the earnings calculator
-  ok(await p.evaluate(() => { const r = calcPlan('sedona', 500, 100, 52), pr = project('sedona', 1000, 52); return r.saveWk === 1000 && r.saved === pr.bal && r.int === pr.int && r.spendMerit === 0; }), 'calculator: 500 Merit a week, all saved, is $10 a week into savings');
+  ok(await p.evaluate(() => { const r = calcPlan('sedona', 500, 100, 52), pr = project('sedona', 1000, 52); return r.saveWk === 1000 && r.saved === pr.bal && r.int === pr.int && r.spendMerit === 0; }), 'calculator: 500 tokens a week, all saved, is $10 a week into savings');
   ok(await p.evaluate(() => { const r = calcPlan('sedona', 600, 50, 4); return r.saveWk === 600 && r.spendMerit === 1200 && r.cash === 2400 && r.screen === 240; }), 'calculator: half saved, the rest shown as cash or screen time');
   ok(await p.evaluate(() => { const r = calcPlan('sedona', 500, 50, 26); return r.goal && r.goalWk > 0; }), 'calculator: says when she’d reach her goal');
   ok(await p.evaluate(() => weeklyMeritAll('sedona') > 0), 'calculator: knows what doing everything on her list is worth');
   await p.evaluate(() => { go('bank'); }); await p.waitForTimeout(150);
   await p.click('.act:has-text("Plan")'); await p.waitForTimeout(150);
-  await p.fill('.modal-box input[aria-label="Merit you earn a week"]', '500');
+  await p.fill('.modal-box input[aria-label="Tokens you earn a week"]', '500');
   await p.evaluate(() => { const sl = document.querySelector('.modal-box input[type=range]'); sl.value = 100; sl.dispatchEvent(new Event('input')); });
   await p.fill('.modal-box input[aria-label="Weeks"]', '52'); await p.waitForTimeout(100);
   const want = await p.evaluate(() => money(project('sedona', 1000, 52).bal));
   ok((await p.locator('#calc-out').innerText()).includes('After 52 weeks') && (await p.locator('#calc-out').innerText()).includes(want + ' saved'), 'typed amounts and the slider: 500 earned, all saved, 52 weeks → ' + want);
   ok(await p.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-label') === 'Weeks'), 'typing keeps her in the box (only the answer redraws)');
-  ok(/Each week, 500 Merit could become/.test(await p.locator('.modal-box').innerText()) && /\$10\.00\s*saved|\$10\s*saved/.test(await p.locator('.modal-box').innerText()) && /1 h 30\s*screen time/.test(await p.locator('.modal-box').innerText()), 'it shows what her week of Merit can become: saved, cash or screen time');
+  ok(/Each week, 500 tokens could become/.test(await p.locator('.modal-box').innerText()) && /\$10\.00\s*saved|\$10\s*saved/.test(await p.locator('.modal-box').innerText()) && /1 h 30\s*screen time/.test(await p.locator('.modal-box').innerText()), 'it shows what her week of Merit can become: saved, cash or screen time');
   await p.evaluate(() => { const sl = document.querySelector('.modal-box input[type=range]'); sl.value = 40; sl.dispatchEvent(new Event('input')); }); await p.waitForTimeout(50);
   ok(/Save 200 \(40%\)/.test(await p.locator('.modal-box').innerText()) && /Spend 300/.test(await p.locator('.modal-box').innerText()), 'the slider splits save and spend');
   await p.locator('.modal-box').screenshot({ path: (process.env.SHOT || '/tmp/interest.png').replace('.png', '-calc.png') });

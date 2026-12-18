@@ -8,7 +8,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.goto(URL); await p.waitForTimeout(400);
   await p.click('.modal-box button:has-text("River")'); await p.waitForTimeout(300);
   await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove());
-    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 150 Merit per 30 min
+    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 150 tokens per 30 min
     Object.values(DB.records).filter(r => ['swap', 'adjust', 'inst', 'kudos', 'tutor', 'payout', 'screen', 'goal'].includes(r.type)).forEach(r => delete DB.records[r.id]);
     for (let i = 0; i < 5; i++) put({ id: 'k' + i, type: 'kudos', kid: 'river', by: 'kat', trait: 'kind', amt: 100, date: AZ.today(), at: Date.now() });
     put({ id: 'old1', type: 'swap', kid: 'river', to: 'usd', merit: 50, qty: 100, at: Date.now(), date: AZ.today() });   // an older swap, no status
@@ -23,7 +23,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // choose screen time, how much
   await p.click('.act:has-text("Screen")'); await p.waitForTimeout(100);
   await p.click('#withdraw button[aria-label="More"]'); await p.waitForTimeout(100);
-  ok(/1 h/.test(await p.locator('#withdraw').innerText()) && /for 300 Merit/.test(await p.locator('#withdraw').innerText()) && /still have 150 Merit/.test(await p.locator('#withdraw').innerText()), 'how much: 1 h for 300 Merit, 150 left');
+  ok(/1 h/.test(await p.locator('#withdraw').innerText()) && /for 300 tokens/.test(await p.locator('#withdraw').innerText()) && /still have 150 tokens/.test(await p.locator('#withdraw').innerText()), 'how much: 1 h for 300 tokens, 150 left');
   await p.click('#withdraw button:has-text("Ask Mom or Dad")'); await p.waitForTimeout(150);
   ok(JSON.stringify(await B()) === '[150,100,0,300]', 'asking holds her Merit and gives nothing yet: ' + JSON.stringify(await B()));
   ok(/Waiting for Mom or Dad/.test(await txt()), 'her request shows as waiting');
@@ -55,7 +55,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   for (let i = 0; i < 3; i++) await p.click('#withdraw button[aria-label="More"]');
   ok(/Your savings would be \$4/.test(await p.locator('#withdraw').innerText()), 'it shows where her savings would be');
   await p.click('#withdraw button:has-text("Lock it in savings")'); await p.waitForTimeout(150);
-  ok(await p.evaluate(() => { const x = bank('river'); return x.saved === 400 && x.merit === 100; }), 'saving needs no approval: $4 locked, 200 Merit used');
+  ok(await p.evaluate(() => { const x = bank('river'); return x.saved === 400 && x.merit === 100; }), 'saving needs no approval: $4 locked, 200 tokens used');
   ok(/A quarter of the way/.test(await txt()), 'it praises her progress');
   await p.evaluate(() => go('today')); await p.waitForTimeout(150);
   ok(/25% of the way to Earbuds/.test(await txt()), 'her Today cheers a new milestone');
@@ -63,15 +63,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.locator('.banner:has-text("25% of the way to Earbuds")').count() === 0, 'the cheer shows once');
   // cash: needs a reason; screen: per-minute breakdown
   await p.evaluate(() => { put({ id: 'kx', type: 'kudos', kid: 'river', by: 'kat', trait: 'kind', amt: 400, date: AZ.today(), at: Date.now() }); go('bank'); CTX.wd = { to: 'screen', n: 1 }; render(); }); await p.waitForTimeout(150);
-  ok(/150 Merit for 30 min of screen time\. That’s 2 short episodes or 1 longer one\./.test(await p.locator('#withdraw').innerText()) && !/a minute/.test(await p.locator('#withdraw').innerText()), 'screen time says it in one short line');
-  ok(await p.evaluate(() => { const c = get('settings'); delete DB.records.settings; const ok_ = screenLine() === '100 Merit for 45 min of screen time. That’s 2 short episodes or 1 longer one.' && wOpt('screen').get === 45 && wOpt('screen').maxN === 2; DB.records.settings = c; return ok_; }), 'the default is 100 Merit for 45 min, at most 1 h 30 a request (v30)');
+  ok(/150 tokens for 30 min of screen time\. That’s 2 short episodes or 1 longer one\./.test(await p.locator('#withdraw').innerText()) && !/a minute/.test(await p.locator('#withdraw').innerText()), 'screen time says it in one short line');
+  ok(await p.evaluate(() => { const c = get('settings'); delete DB.records.settings; const ok_ = screenLine() === '100 tokens for 45 min of screen time. That’s 2 short episodes or 1 longer one.' && wOpt('screen').get === 45 && wOpt('screen').maxN === 2; DB.records.settings = c; return ok_; }), 'the default is 100 tokens for 45 min, at most 1 h 30 a request (v30)');
   await p.evaluate(() => { go('bank'); CTX.wd = { to: 'usd', n: 2 }; render(); }); await p.waitForTimeout(150);
   await p.click('#withdraw button:has-text("Ask Mom or Dad")'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => !all('swap').some(x => x.status === 'asked')), 'cash asks what it’s for first');
   await p.click('#withdraw .chip:has-text("Book fair")'); await p.click('#withdraw button:has-text("Ask Mom or Dad")'); await p.waitForTimeout(150);
   ok(await p.evaluate(() => all('swap').some(x => x.status === 'asked' && x.for === 'Book fair' && x.get === 200)), 'the request says it’s for the book fair');
   await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(150);
-  ok(/\$2 · 100 Merit · for Book fair/.test(await txt()), 'parents see what the cash is for');
+  ok(/\$2 · 100 tokens · for Book fair/.test(await txt()), 'parents see what the cash is for');
   await p.click('.card:has-text("wants to withdraw") button:has-text("Yes")'); await p.waitForTimeout(100);
   // cash to savings, early withdrawal needs a parent, reaching the goal
   await p.evaluate(() => { Local.set('me', 'river'); PARENT_UNLOCKED = false; cashToSavings('river', 100); }); 

@@ -528,7 +528,7 @@ const SEED_TASKS = [
   { id: 'recycle', title: 'Take out the recycling', kids: ['river'], days: [4], slot: 'evening', merit: 10, cat: 'home', icon: '♻️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Recycling bin to the curb after 6 PM, lid closed.' },
   { id: 'teeth_pm', title: 'Brush your teeth before bed', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
   { id: 'laundry', title: 'Do your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 20, cat: 'room' },
-  { id: 'fold', title: 'Fold and put away your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 30, cat: 'room', note: 'Full Merit by Sunday night, half on Monday.' },
+  { id: 'fold', title: 'Fold and put away your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 30, cat: 'room', note: 'All the tokens by Sunday night, half on Monday.' },
   { id: 'cleaners', title: 'Clean your room for the cleaners', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 1, merit: 40, cat: 'room', note: 'Before Wednesday morning: full by Monday night, half on Tuesday.', how: 'Everything off the floor, bed made, desk and dresser cleared so they can dust and vacuum.' },
 ];
 SEED_TASKS.forEach((t, i) => { t.order = i; });
@@ -906,7 +906,7 @@ function claimSheet(r, kid) {
   sheet(r.title, (b, close) => {
     const m = h('input', { class: 'f', type: 'number', inputmode: 'numeric', placeholder: String(r.target || 20) });
     if (r.auto && r.auto !== 'pack' && r.auto !== 'jar') b.appendChild(h('label', { class: 'f' }, 'About how many minutes?', m));
-    b.appendChild(h('div', { class: 'small muted', text: 'Mom or Dad confirms it tonight, then the Merit counts.' }));
+    b.appendChild(h('div', { class: 'small muted', text: 'Mom or Dad confirms it tonight, then the tokens count.' }));
     b.appendChild(h('button', { class: 'btn big', onclick: () => { const mn = parseInt(m.value, 10) || null; patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', claimed: true, claimMin: mn, finishedAt: Date.now(), earned: r.merit })); close(); render(); toast('Sent to Mom and Dad to confirm'); } }, 'Tell Mom and Dad'));
   });
 }
@@ -991,7 +991,7 @@ function expectSheet(r, kid) {
     if (r.how) b.appendChild(h('div', { class: 'card stack', style: 'gap:6px' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'What’s expected' }), h('div', { style: 'line-height:1.45' }, r.how)));
     if (r.note) b.appendChild(h('div', { class: 'note' }, h('b', { text: (r.from ? person(r.from).title + '’s' : 'A') + ' note' }), r.note));
     if (r.cat === 'school' && BRIDGE.school && BRIDGE.school.tests.length) b.appendChild(h('div', { class: 'card small' }, h('b', { text: 'Coming up: ' }), BRIDGE.school.tests.slice(0, 3).map(t => t.title + ' (' + testWhen(t.date) + ')').join(' · ')));
-    if (r.signoff) b.appendChild(h('div', { class: 'small muted', text: 'Your tutor or Mom or Dad signs this off. The Merit counts once they do.' }));
+    if (r.signoff) b.appendChild(h('div', { class: 'small muted', text: 'Your tutor or Mom or Dad signs this off. The tokens count once they do.' }));
     if (link) b.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'btn ghost big', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: link.href }, link.label + ' ›'));
     if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
     else {
@@ -1009,7 +1009,7 @@ KID_VIEWS.today = function (app) {
   const te = earnedOn(kid, today);   // what she earned today, first thing she sees (Chris, Dec 18, 2026: mockup Kid A)
   app.appendChild(h('div', { class: 'between', style: 'margin-bottom:12px;gap:10px' },
     h('div', null, h('div', { class: 'muted small', text: AZ.dayName(today) + ' · ' + AZ.clock(PREVIEW ? AZ.at(today, String(Math.floor(PREVIEW_MIN / 60)).padStart(2, '0') + ':' + String(PREVIEW_MIN % 60).padStart(2, '0')) : Date.now()) }), h('h1', { class: 'hello', text: 'Hi, ' + person(kid).name + ' ✨' })),
-    h('button', { class: 'todaypill', 'aria-label': 'Earned today: ' + te.merit + ' Merit' + (te.cents ? ' and ' + money(te.cents) : '') + '. Open your Bank', onclick: () => go('bank') }, h('div', { class: 'l', text: 'TODAY' }), h('div', { class: 'v' }, '+' + te.merit, coin(20)), te.cents ? h('div', { class: 'small', style: 'font-weight:700;color:var(--cash)', text: '+' + money(te.cents) }) : null)));
+    h('button', { class: 'todaypill', 'aria-label': 'Earned today: ' + te.merit + ' tokens' + (te.cents ? ' and ' + money(te.cents) : '') + '. Open your Bank', onclick: () => go('bank') }, h('div', { class: 'l', text: 'TODAY' }), h('div', { class: 'v' }, '+' + te.merit, coin(20)), te.cents ? h('div', { class: 'small', style: 'font-weight:700;color:var(--cash)', text: '+' + money(te.cents) }) : null)));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   notesFor(kid).forEach(r => col.appendChild(noteCard(r)));
   const winNow = list.filter(r => r.win && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask' && winState(r) === 'open');   // trash / recycling night, from 4 PM until 7 AM
@@ -1089,7 +1089,7 @@ function itemRow(r, kid) {
   const d = isDone(r), wait = r.status === 'done' && r.signoff && !r.signed;
   const sub = [];
   if (r.auto) sub.push(r.auto === 'pack' || r.auto === 'jar' ? 'Tap to open · checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min · tap to open · checks itself');
-  if (r.kind === 'weekly' && !d) sub.push(AZ.today() <= r.due ? 'Full Merit through ' + AZ.dayName(r.due) : 'Half Merit today, last chance');
+  if (r.kind === 'weekly' && !d) sub.push(AZ.today() <= r.due ? 'All the tokens through ' + AZ.dayName(r.due) : 'Half the tokens today, last chance');
   if (r.win && !d) sub.push(winLine(r));
   if (r.by && !d) sub.push('By ' + AZ.hm12(r.by) + ' for +' + settings().ontime + ' extra');
   if (d && r.quality === 'partial') sub.push(r.partialWhy ? 'Partial credit: ' + r.partialWhy : 'Partial credit · do it fully next time for all of it');
@@ -1186,7 +1186,7 @@ function bankActions(kid) {   // four round buttons: what she can do with her Me
   return h('div', { class: 'acts' }, BANK_ACTS.map(a => h('button', { class: 'act' + (on === a.id ? ' on' : ''), 'aria-pressed': on === a.id ? 'true' : 'false', onclick: () => {
     if (a.id === 'plan') { calcSheet(kid); return; }
     if (on === a.id) { CTX.wd = null; render(); return; }
-    const w = wOpt(a.id); if (b.merit < w.unit()) { toast('You need ' + (w.unit() - b.merit) + ' more Merit for ' + swapAmt(a.id, w.get) + '. Keep going!'); return; }
+    const w = wOpt(a.id); if (b.merit < w.unit()) { toast('You need ' + (w.unit() - b.merit) + ' more tokens for ' + swapAmt(a.id, w.get) + '. Keep going!'); return; }
     CTX.wd = { to: a.id, n: 1 }; render(); setTimeout(() => { const el = document.getElementById('withdraw'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 30);
   } }, h('span', { class: 'ci', style: 'background:' + a.bg, 'aria-hidden': 'true', text: a.ic }), h('span', { class: 'cl', text: a.label }))));
 }
@@ -1224,27 +1224,27 @@ const WITHDRAW = [   // her three choices (Chris, Dec 17, 2026); add a row for a
   { id: 'save', label: 'Savings', icon: '🎯', sub: 'for your big goal', unit: () => settings().meritPerDollar, get: 100, step: '$1', ask: false },
 ];
 const CASH_FOR = ['Book fair', 'A book', 'A toy', 'Something else'];
-const SWAP_KINDS = { merit: 'Merit', usd: 'Cash', screen: 'Screen time', save: 'Savings' };
+const SWAP_KINDS = { merit: 'Tokens', usd: 'Cash', screen: 'Screen time', save: 'Savings' };
 function swapOf(s) { return s.from ? { from: s.from, to: s.to, give: s.give, get: s.get } : { from: 'merit', to: s.to === 'usd' ? 'usd' : 'screen', give: s.merit, get: s.qty }; }
-function swapAmt(k, v) { return k === 'merit' ? v + ' Merit' : k === 'usd' ? money(v) : k === 'save' ? money(v) + ' in savings' : mins(v) + ' screen time'; }
+function swapAmt(k, v) { return k === 'merit' ? v + ' tokens' : k === 'usd' ? money(v) : k === 'save' ? money(v) + ' in savings' : mins(v) + ' screen time'; }
 function wOpt(id) { return WITHDRAW.find(w => w.id === id); }
 function couldBe(merit) { return WITHDRAW.filter(w => w.id !== 'save').map(w => swapAmt(w.id, Math.floor(merit / w.unit()) * w.get)).join(' or '); }
 function blockMin() { return Math.max(15, settings().screenBlock || 45); }
-function screenLine() { const st = settings(); return st.meritPer30 + ' Merit for ' + blockMin() + ' min of screen time. That’s 2 short episodes or 1 longer one.'; }
+function screenLine() { const st = settings(); return st.meritPer30 + ' tokens for ' + blockMin() + ' min of screen time. That’s 2 short episodes or 1 longer one.'; }
 function askWithdraw(kid, to, n, why) {
   const w = wOpt(to), give = w.unit() * n, get = w.get * n, g = get_goal(kid);
   if (n < 1 || give > bank(kid).merit || (w.maxN && n > w.maxN)) return;
   const rec = { id: rid('swap'), type: 'swap', kid, from: 'merit', to, give, get, status: w.ask ? 'asked' : 'ok', at: Date.now(), date: AZ.today() };
   if (why) rec.for = why; if (to === 'save' && g) rec.goal = g.title;
   put(rec); CTX.wd = null; if (!w.ask) confetti(); render();
-  toast(w.ask ? 'Asked Mom or Dad for ' + swapAmt(to, get) + '. Your ' + give + ' Merit is on hold until they answer.' : saveCheer(kid, get));
+  toast(w.ask ? 'Asked Mom or Dad for ' + swapAmt(to, get) + '. Your ' + give + ' tokens are on hold until they answer.' : saveCheer(kid, get));
 }
 function saveCheer(kid, cents) { const g = get_goal(kid), b = bank(kid); return 'Saved ' + money(cents) + (g ? '. ' + Math.min(100, Math.floor(b.saved / g.cents * 100)) + '% of the way to ' + g.title + '.' : '. Your savings are locked in.'); }
 function rebank(kid, from, n) {   // unused cash or screen time back into Merit, at the same rate, no approval needed
   const w = wOpt(from), give = w.get * n, get = w.unit() * n, b = bank(kid);
   if (n < 1 || give > (from === 'usd' ? b.cents : b.screen)) return;
   put({ id: rid('swap'), type: 'swap', kid, from, to: 'merit', give, get, status: 'ok', at: Date.now(), date: AZ.today() }); render();
-  toast(swapAmt(from, give) + ' is back in your bank as ' + get + ' Merit.');
+  toast(swapAmt(from, give) + ' is back in your bank as ' + get + ' tokens.');
 }
 function cashToSavings(kid, cents) { const b = bank(kid), g = get_goal(kid); if (cents < 1 || cents > b.cents) return;
   const rec = { id: rid('swap'), type: 'swap', kid, from: 'usd', to: 'save', give: cents, get: cents, status: 'ok', at: Date.now(), date: AZ.today() }; if (g) rec.goal = g.title;
@@ -1261,7 +1261,7 @@ function bankHero(kid) {   // her balance on a card in her Color (direction B)
   const b = bank(kid), e = earnedTotals(kid), t = earnedOn(kid, AZ.today());
   return h('div', { class: 'bankhero', style: 'background:' + kidColor(kid) },
     h('div', { class: 'between' }, h('div', { class: 'bh-k', text: person(kid).name.toUpperCase() + '’S BANK' }), h('div', { class: 'bh-pill', text: '+' + t.merit + ' today' })),
-    h('div', { class: 'bh-v' }, String(b.merit), h('span', { text: ' Merit' })),
+    h('div', { class: 'bh-v' }, String(b.merit), h('span', { text: ' tokens' })),
     h('div', { class: 'bh-s', text: b.merit > 0 ? 'That could be ' + couldBe(b.merit).replace(' or ', ', or ') : 'Finish a task to start earning.' }),
     h('div', { class: 'bh-s', style: 'opacity:.85', text: '+' + e.week + ' this week · ' + e.all.toLocaleString() + ' earned in all' + (b.saved > 0 ? ' · 🔒 ' + money(b.saved) + ' saved' : '') + (b.held ? ' · ' + b.held + ' on hold' : '') }));
 }
@@ -1275,22 +1275,22 @@ function withdrawCard(kid) {
   const b = bank(kid), W = CTX.wd, g = get_goal(kid);
   const card = h('div', { class: 'card stack', id: 'withdraw' });
   if (!W) {
-    card.append(h('b', { text: 'What do you want to do with your Merit?' }),
+    card.append(h('b', { text: 'What do you want to do with your tokens?' }),
       h('div', { class: 'stack', style: 'gap:8px' }, WITHDRAW.map(w => { const can = b.merit >= w.unit(), up = swapAmt(w.id, Math.floor(b.merit / w.unit()) * w.get).replace(' screen time', '').replace(' in savings', '');
         return h('button', { class: 'btn ghost', style: 'min-height:64px;justify-content:flex-start;text-align:left' + (w.id === 'save' ? ';border-color:var(--cash)' : ''), disabled: !can, onclick: () => { CTX.wd = { to: w.id, n: 1 }; render(); } },
           h('span', { style: 'display:flex;align-items:center;gap:12px;width:100%' }, h('span', { style: 'font-size:26px', text: w.icon }),
             h('span', { style: 'flex:1;display:flex;flex-direction:column' }, h('b', { text: w.id === 'save' && g ? 'Save for ' + g.title : w.label }), h('span', { class: 'small muted', text: w.id === 'save' ? (g ? 'locked in toward your goal' : 'locked in for something big') : w.sub })),
             h('span', { class: 'small muted', style: 'white-space:nowrap', text: can ? 'up to ' + (w.maxN && Math.floor(b.merit / w.unit()) > w.maxN ? swapAmt(w.id, w.maxN * w.get).replace(' screen time', '') : up) : (w.unit() - b.merit) + ' more' }))); })),
-      h('div', { class: 'small muted', text: 'Or keep it in the bank. Merit never runs out.' }));
+      h('div', { class: 'small muted', text: 'Or keep them in the bank. Tokens never run out.' }));
     return card;
   }
   const w = wOpt(W.to), max = Math.min(Math.floor(b.merit / w.unit()), w.maxN || 99); W.n = Math.max(1, Math.min(W.n, max));
   const give = w.unit() * W.n, get = w.get * W.n, step = d => { W.n = Math.max(1, Math.min(max, W.n + d)); render(); }, left = b.merit - give;
   card.append(h('div', { class: 'between' }, h('b', { text: w.icon + ' ' + (w.id === 'save' ? (g ? 'Save for ' + g.title : 'Savings') : w.label) + ' · how much?' }), h('button', { class: 'btn link', onclick: () => { CTX.wd = null; render(); } }, 'Back')));
   if (w.id === 'screen') {
-    card.append(stepper(mins(get), 'for ' + give + ' Merit', W.n, max, step),
+    card.append(stepper(mins(get), 'for ' + give + ' tokens', W.n, max, step),
       h('div', { class: 'small', text: screenLine() }));   // Chris: the per-minute maths was too long
-  } else card.append(stepper(money(get), 'for ' + give + ' Merit', W.n, max, step));
+  } else card.append(stepper(money(get), 'for ' + give + ' tokens', W.n, max, step));
   if (w.id === 'usd') {
     W.for = W.for || '';
     card.append(h('div', { class: 'small muted', text: 'What’s it for?' }),
@@ -1301,16 +1301,16 @@ function withdrawCard(kid) {
     const after = b.saved + get;
     card.appendChild(h('div', { class: 'small', style: 'font-weight:600;color:var(--cash)', text: g ? 'Your savings would be ' + money(after) + ' of ' + money(g.cents) + ' for ' + g.title + ' (' + Math.min(100, Math.floor(after / g.cents * 100)) + '%).' : 'Your savings would be ' + money(after) + '. Set a goal so you can watch it grow.' }));
   }
-  card.append(h('div', { class: 'small', text: 'You’d still have ' + left + ' Merit in the bank.' + (g && w.id === 'screen' ? ' Saving instead gets you closer to ' + g.title + '.' : '') }),
+  card.append(h('div', { class: 'small', text: 'You’d still have ' + left + ' tokens in the bank.' + (g && w.id === 'screen' ? ' Saving instead gets you closer to ' + g.title + '.' : '') }),
     h('button', { class: 'btn big' + (w.id === 'save' ? ' good' : ''), onclick: () => { if (w.id === 'usd' && !(W.for || '').trim()) { toast('Pick what it’s for first'); return; } askWithdraw(kid, w.id, W.n, w.id === 'usd' ? W.for.trim() : null); } }, w.ask ? 'Ask Mom or Dad' : 'Lock it in savings'),
-    h('div', { class: 'small muted', text: w.ask ? 'Your Merit is held while they decide. If it’s not this time, it goes right back in your bank.' : 'Savings stay locked for your goal. Taking money out early needs Mom or Dad.' }));
+    h('div', { class: 'small muted', text: w.ask ? 'Your tokens are held while they decide. If it’s not this time, it goes right back in your bank.' : 'Savings stay locked for your goal. Taking money out early needs Mom or Dad.' }));
   return card;
 }
 function requestsCard(kid) {   // her waiting requests, and answers from the last 7 days
   const since = Date.now() - 7 * 864e5, rs = all('swap').filter(s => s.kid === kid && (s.from === 'merit' || s.from === 'save') && s.to !== 'save' && (s.status === 'asked' || ((s.status === 'ok' || s.status === 'no') && (s.answeredAt || 0) > since))).sort((a, c) => c.at - a.at);
   if (!rs.length) return null;
   const l = h('div', { class: 'list' });
-  rs.forEach(s => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: (s.from === 'save' ? money(s.give) + ' from savings' : swapAmt(s.to, s.get) + ' · ' + s.give + ' Merit') + (s.for ? ' · ' + s.for : '') }),
+  rs.forEach(s => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: (s.from === 'save' ? money(s.give) + ' from savings' : swapAmt(s.to, s.get) + ' · ' + s.give + ' tokens') + (s.for ? ' · ' + s.for : '') }),
     h('span', { text: s.status === 'asked' ? 'Waiting for Mom or Dad' : s.status === 'ok' ? 'Yes from ' + person(s.answeredBy).title : 'Not this time · back in your ' + (s.from === 'save' ? 'savings' : 'bank') + (s.why ? ' · “' + s.why + '”' : '') })),
     s.status === 'asked' ? h('button', { class: 'btn link', onclick: () => { patch(s.id, { status: 'cancel' }); render(); toast('Cancelled'); } }, 'Cancel') : h('span', { class: 'amt' + (s.status === 'ok' ? '' : ' dim'), text: s.status === 'ok' ? '✓' : '↩' }))));
   return h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'eyebrow', text: 'Your requests' }), l);
@@ -1318,11 +1318,11 @@ function requestsCard(kid) {   // her waiting requests, and answers from the las
 function walletCard(kid) {   // cash and screen time she was given: use it, save it, or put it back in the bank
   const b = bank(kid), rows = [];
   if (b.cents >= 100) rows.push(h('div', { class: 'between', style: 'gap:8px;flex-wrap:wrap' }, h('span', null, h('b', { text: money(b.cents) + ' cash' }), h('div', { class: 'small muted', text: 'Ask Mom or Dad when you want it' })),
-    h('span', { class: 'row', style: 'gap:6px' }, h('button', { class: 'btn ghost', style: 'white-space:nowrap;border-color:var(--cash)', onclick: () => cashToSavings(kid, 100) }, 'Save $1'), h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'usd', 1) }, 'Back to Merit'))));
+    h('span', { class: 'row', style: 'gap:6px' }, h('button', { class: 'btn ghost', style: 'white-space:nowrap;border-color:var(--cash)', onclick: () => cashToSavings(kid, 100) }, 'Save $1'), h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'usd', 1) }, 'Back to tokens'))));
   if (b.screen >= blockMin()) rows.push(h('div', { class: 'between', style: 'gap:8px' }, h('span', null, h('b', { text: mins(b.screen) + ' screen time' }), h('div', { class: 'small muted', text: 'Book a weekend window below' })),
     h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'screen', 1) }, 'Put ' + blockMin() + ' min back')));
   if (!rows.length) return null;
-  return h('div', { class: 'card stack', style: 'gap:10px' }, h('b', { text: 'Yours to use' }), ...rows, h('div', { class: 'small muted', text: 'Back to Merit turns it into Merit again at the same rate.' }));
+  return h('div', { class: 'card stack', style: 'gap:10px' }, h('b', { text: 'Yours to use' }), ...rows, h('div', { class: 'small muted', text: 'Back to tokens turns it into tokens again at the same rate.' }));
 }
 // Saving for a goal (Chris: "praise and encourage her saving for cash toward specific goals and desires"; "put towards the savings for the big goal … lock that in")
 function get_goal(kid) { const g = get('goal_' + kid); return g && !g.done ? g : null; }
@@ -1405,7 +1405,7 @@ function calcSheet(kid) {   // typed amounts (Chris: "calculators where they can
   sheet('🧮 Plan your earnings', (b) => {
     const num = (val, on, label, aria) => { const i = h('input', { class: 'f', type: 'number', inputmode: 'numeric', min: 0, value: val, 'aria-label': aria, style: 'width:120px;font-size:20px;font-weight:700;text-align:right' });
       i.addEventListener('input', () => { const v = parseInt(i.value, 10); on(isNaN(v) || v < 0 ? 0 : v); out(); }); i.addEventListener('focus', () => i.select()); return h('div', { class: 'between', style: 'gap:10px' }, h('span', { text: label }), i); };
-    const fMerit = num(C.merit, v => { C.merit = v; }, 'Merit I earn a week', 'Merit you earn a week');
+    const fMerit = num(C.merit, v => { C.merit = v; }, 'Tokens I earn a week', 'Tokens you earn a week');
     const fWeeks = num(C.weeks, v => { C.weeks = Math.min(v, 520); }, 'For how many weeks', 'Weeks');
     const set = (el, v) => { const i = el.querySelector('input'); i.value = v; i.dispatchEvent(new Event('input')); };
     const quick = (items) => h('div', { class: 'chips' }, items.map(([t, fn]) => h('button', { class: 'chip', onclick: fn }, t)));
@@ -1423,7 +1423,7 @@ function calcSheet(kid) {   // typed amounts (Chris: "calculators where they can
     function out() {
       const st = settings(), r = calcPlan(kid, C.merit, C.pct, C.weeks), saveM = Math.round(C.merit * C.pct / 100), spendM = C.merit - saveM;
       // what one week of her Merit can become, if it all went one way
-      clear(opts).append(h('div', { class: 'small muted', text: 'Each week, ' + C.merit + ' Merit could become' }),
+      clear(opts).append(h('div', { class: 'small muted', text: 'Each week, ' + C.merit + ' tokens could become' }),
         h('div', { class: 'row', style: 'gap:6px' },
           tile('🎯', money(Math.floor(C.merit * 100 / st.meritPerDollar)), 'saved', 'var(--cash)'),
           tile('💵', money(Math.floor(C.merit / st.meritPerDollar) * 100), 'cash', 'var(--cash)'),
@@ -1434,9 +1434,9 @@ function calcSheet(kid) {   // typed amounts (Chris: "calculators where they can
         h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: 'After ' + plural(C.weeks, 'week') }),
         h('div', { style: 'font-family:var(--head);font-size:30px;font-weight:700;color:var(--cash)', text: '🔒 ' + money(r.saved) + ' saved' }),
         h('div', { class: 'small', text: r.int > 0 ? money(r.int) + ' of that is interest the bank paid you' : saveM ? 'Interest starts on your first Sunday' : 'Save some to start earning interest' }),
-        h('div', { class: 'small', text: 'Plus ' + r.spendMerit.toLocaleString() + ' Merit to spend: ' + money(r.cash) + ' cash, or ' + mins(r.screen) + ' of screen time, or some of each' }),
+        h('div', { class: 'small', text: 'Plus ' + r.spendMerit.toLocaleString() + ' tokens to spend: ' + money(r.cash) + ' cash, or ' + mins(r.screen) + ' of screen time, or some of each' }),
         r.goal ? h('div', { class: 'small', style: 'font-weight:600', text: r.goalWk != null ? '🎯 You’d have ' + r.goal.title + ' in ' + plural(r.goalWk, 'week') + '.' : '🎯 Save a little to reach ' + r.goal.title + '.' }) : null);
-      note.textContent = 'Saving ' + saveM + ' Merit a week is ' + money(r.saveWk) + ' into savings (' + st.meritPerDollar + ' Merit = $1, ' + st.meritPer30 + ' Merit = ' + blockMin() + ' min). Interest is ' + st.interestPct + '% each Sunday on what’s saved. This is a plan, not a promise: what you earn depends on what you do.';
+      note.textContent = 'Saving ' + saveM + ' tokens a week is ' + money(r.saveWk) + ' into savings (' + st.meritPerDollar + ' tokens = $1, ' + st.meritPer30 + ' tokens = ' + blockMin() + ' min). Interest is ' + st.interestPct + '% each Sunday on what’s saved. This is a plan, not a promise: what you earn depends on what you do.';
     }
     out();
   });
@@ -1476,7 +1476,7 @@ function goalCard(kid) {
   const last = get('goal_' + kid), won = last && last.done && Date.now() - last.doneAt < 14 * 864e5;
   if (!g) return h('div', { class: 'card stack', style: 'border:1.5px dashed var(--cash);gap:6px' },
     won ? h('div', { style: 'font-weight:700;color:var(--cash)', text: '🎉 You saved up for ' + last.title + '. That took patience.' }) : null,
-    h('b', { text: won ? '🎯 What’s next?' : '🎯 Saving for something big?' }), h('div', { class: 'small muted', text: 'Name it and the price. Lock Merit or cash into savings and watch it fill up.' }),
+    h('b', { text: won ? '🎯 What’s next?' : '🎯 Saving for something big?' }), h('div', { class: 'small muted', text: 'Name it and the price. Lock tokens or cash into savings and watch it fill up.' }),
     b.saved > 0 ? h('div', { class: 'small', style: 'color:var(--cash);font-weight:600', text: '🔒 ' + money(b.saved) + ' already in savings' }) : null,
     h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => editGoal(kid) }, 'Set a goal'));
   const have = goalCents(kid), pct = Math.min(100, Math.floor(have / g.cents * 100)), need = Math.max(0, g.cents - have), wks = need ? goalPace(kid, need) : 0;
@@ -1485,7 +1485,7 @@ function goalCard(kid) {
     goalBar(kid, g, have),
     h('div', { class: 'between small muted' }, ...GOAL_STEPS.map(p => h('span', { style: pct >= p ? 'color:var(--cash);font-weight:700' : '', text: (pct >= p ? '★ ' : '') + p + '%' }))),
     h('div', { style: 'font-weight:600', text: goalPraise(pct, g.title) }),
-    h('div', { class: 'small muted', text: pct >= 100 ? 'Ask Mom or Dad to use your savings for it.' : money(need) + ' to go (' + Math.ceil(need * settings().meritPerDollar / 100) + ' Merit)' + (wks ? ' · about ' + plural(wks, 'week') + ' at the pace you’ve been saving' : '') }));
+    h('div', { class: 'small muted', text: pct >= 100 ? 'Ask Mom or Dad to use your savings for it.' : money(need) + ' to go (' + Math.ceil(need * settings().meritPerDollar / 100) + ' tokens)' + (wks ? ' · about ' + plural(wks, 'week') + ' at the pace you’ve been saving' : '') }));
   if (settings().interestPct > 0 && CTX.grow) {   // the details fold away (direction B: the card stays short)
     const ni = nextInterest(kid);
     card.appendChild(h('div', { style: 'background:var(--cash-bg);border-radius:12px;padding:10px 12px' }, h('b', { style: 'color:var(--cash);font-size:15px', text: '🌱 Your savings grow ' + settings().interestPct + '% every Sunday' }),
@@ -1607,22 +1607,22 @@ function needs() {
 function needCard(x) { return x.kind === 'reply' ? replyDecision(x.rec) : x.kind === 'withdraw' ? withdrawDecision(x.rec) : x.kind === 'pitch' ? pitchDecision(x.rec) : x.kind === 'passed' ? passedDecision(x.rec) : x.kind === 'skip' ? skipDecision(x.rec) : screenDecision(x.rec); }
 function passedDecision(r) {   // back to the parents: offer it to either girl (price editable), or drop it
   const usd = payKind(r) === 'usd', full = r.steps && r.steps.length ? r.steps[0].amt : r.merit;
-  const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', style: 'width:96px', value: usd ? full / 100 : full, 'aria-label': usd ? 'Price in dollars' : 'Merit' });
+  const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', style: 'width:96px', value: usd ? full / 100 : full, 'aria-label': usd ? 'Price in dollars' : 'Tokens' });
   const offer = kid => { const v = usd ? Math.round(parseFloat(amt.value) * 100) : parseInt(amt.value, 10); if (!(v > 0)) return;
     const x = Object.assign({}, r, { kid, kids: null, claimedBy: kid, status: 'open', merit: v, steps: null, date: AZ.today(), from: me(), sent: Date.now(), offeredAfterPass: r.passedBy }); ['passedBy', 'passWhy', 'passedAt', 'startedAt', 'lockedAmt', 'lockUntil'].forEach(k => delete x[k]);
     put(x); render(); toast('Offered to ' + person(kid).name); };
   return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(r.passedBy) },
     h('div', { class: 'small' }, swatch(r.passedBy), person(r.passedBy).name + ' passed on an Extra'), h('b', { style: 'font-size:16px', text: r.title }),
     r.passWhy ? h('div', { class: 'small muted', text: '“' + r.passWhy + '”' }) : null,
-    h('div', { class: 'row' }, h('span', { class: 'small muted', text: usd ? 'Price ($)' : 'Merit' }), amt),
+    h('div', { class: 'row' }, h('span', { class: 'small muted', text: usd ? 'Price ($)' : 'Tokens' }), amt),
     h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('span', { class: 'small muted', text: 'Offer to' }), KIDS.map(k => h('button', { class: 'btn ghost', style: 'flex:1', 'aria-label': 'Offer to ' + k.name, onclick: () => offer(k.id) }, k.name)),
       h('button', { class: 'btn ghost', style: 'color:var(--bad)', onclick: () => { patch(r.id, Object.assign({}, r, { status: 'dropped', droppedBy: me() })); render(); toast('Dropped'); } }, 'Drop it')));
 }
 function withdrawDecision(s) {   // yes, or not this time with a note (her Merit goes back in her bank)
   const why = h('input', { class: 'f', placeholder: 'Why not this time? (optional)' }), b = bank(s.kid), g = get_goal(s.kid);
   return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(s.kid) },
-    h('div', { class: 'small' }, swatch(s.kid), person(s.kid).name + (s.from === 'save' ? ' wants to take money out of savings' : ' wants to withdraw')), h('b', { style: 'font-size:16px', text: (s.from === 'save' ? money(s.give) + ' from savings' : swapAmt(s.to, s.get) + ' · ' + s.give + ' Merit') + (s.for ? ' · for ' + s.for : '') }),
-    h('div', { class: 'small muted', text: (s.from === 'save' ? 'She’d keep ' + money(b.saved) + ' in savings' : 'She’d keep ' + b.merit + ' Merit in the bank') + (g ? ' · saving for ' + g.title + ' (' + Math.min(100, Math.floor(goalCents(s.kid) / g.cents * 100)) + '%)' : '') }), why,
+    h('div', { class: 'small' }, swatch(s.kid), person(s.kid).name + (s.from === 'save' ? ' wants to take money out of savings' : ' wants to withdraw')), h('b', { style: 'font-size:16px', text: (s.from === 'save' ? money(s.give) + ' from savings' : swapAmt(s.to, s.get) + ' · ' + s.give + ' tokens') + (s.for ? ' · for ' + s.for : '') }),
+    h('div', { class: 'small muted', text: (s.from === 'save' ? 'She’d keep ' + money(b.saved) + ' in savings' : 'She’d keep ' + b.merit + ' tokens in the bank') + (g ? ' · saving for ' + g.title + ' (' + Math.min(100, Math.floor(goalCents(s.kid) / g.cents * 100)) + '%)' : '') }), why,
     h('div', { class: 'row' }, h('button', { class: 'btn good', style: 'flex:1', onclick: () => { patch(s.id, { status: 'ok', answeredBy: me(), answeredAt: Date.now() }); { const gg = get_goal(s.kid); if (s.from === 'save' && gg && s.for === gg.title) patch(gg.id, { done: true, doneAt: Date.now() }); } render(); toast('Approved · ' + swapAmt(s.to, s.get) + ' for ' + person(s.kid).name); } }, 'Yes'),
       h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { patch(s.id, { status: 'no', why: why.value.trim(), answeredBy: me(), answeredAt: Date.now() }); render(); toast(s.from === 'save' ? 'Back in her savings' : 'Back in her bank'); } }, 'Not this time')));
 }
@@ -1706,7 +1706,7 @@ function talkRow(x) {
   let title = r.title, sub = '', btn = 'Decide', act = () => decideSheet(x);
   if (x.kind === 'skip') sub = '“' + (r.skipWhy || '') + '”';
   else if (x.kind === 'reply') { sub = 'Replied: “' + r.fb.reply + '”'; btn = 'Answer'; }
-  else if (x.kind === 'withdraw') { const w = swapOf(r); title = w.from === 'save' ? money(w.give) + ' from savings' : swapAmt(w.to, w.get); sub = (w.from === 'save' ? '' : w.give + ' Merit') + (r.for ? (w.from === 'save' ? '' : ' · ') + 'for ' + r.for : ''); }
+  else if (x.kind === 'withdraw') { const w = swapOf(r); title = w.from === 'save' ? money(w.give) + ' from savings' : swapAmt(w.to, w.get); sub = (w.from === 'save' ? '' : w.give + ' tokens') + (r.for ? (w.from === 'save' ? '' : ' · ') + 'for ' + r.for : ''); }
   else if (x.kind === 'pitch') { title = r.title + ' · ' + money(r.cents); sub = r.desc || ''; }
   else if (x.kind === 'passed') sub = r.passWhy ? '“' + r.passWhy + '”' : 'Passed on it';
   else if (x.kind === 'screen') { title = 'Screen time · ' + mins(r.mins); sub = AZ.dayName(r.day) + ' · ' + AZ.hm12(r.start); }
@@ -1753,7 +1753,7 @@ PARENT_VIEWS.kid = function (app) {
   app.appendChild(h('div', { class: 'between', style: 'margin-bottom:12px' }, h('button', { class: 'btn ghost', style: 'width:44px;padding:0', 'aria-label': 'Back', onclick: () => go('family') }, icon(IC.back, 18)), h('h1', null, swatch(kid, 16), person(kid).name), h('span', { style: 'width:44px' })));
   app.appendChild(h('div', { 'aria-hidden': 'true', style: 'height:6px;border-radius:3px;margin:-4px 0 12px;background:' + kidColor(kid) }));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
-  col.appendChild(h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Merit' }), h('div', { class: 'v', text: b.merit })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Money' }), h('div', { class: 'v', text: money(b.cents) })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Screen' }), h('div', { class: 'v', text: mins(b.screen) }))));
+  col.appendChild(h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Tokens' }), h('div', { class: 'v', text: b.merit })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Money' }), h('div', { class: 'v', text: money(b.cents) })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Screen' }), h('div', { class: 'v', text: mins(b.screen) }))));
   col.appendChild(h('button', { class: 'btn ghost', style: 'border-color:' + kidColor(kid), onclick: () => peekAt(kid) }, '👀 See ' + person(kid).name + '’s screens'));
   col.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn', style: 'flex:1', onclick: () => sendSheet({ kid }) }, '+ Send ' + person(kid).name + ' a task'), h('button', { class: 'btn ghost', onclick: () => kudosSheet(kid) }, 'Kindness')));
   const sch = get('school_' + kid);
@@ -1774,7 +1774,7 @@ function parentTaskSheet(r) {
       b.appendChild(h('div', { class: 'small muted', text: 'Done at ' + AZ.clock(r.finishedAt) + (r.auto_done ? ' · checked by her app' : '') + (r.claimed ? ' · she says she did it without the app' : '') + (r.byParent ? ' · marked by ' + person(r.byParent).title : '') }));
       if (r.claimed && !r.verified) b.appendChild(h('button', { class: 'btn big good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me() })); close(); render(); toast('Confirmed'); } }, 'Confirm it'));
       const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: payKind(r) === 'usd' ? (r.earned || 0) / 100 : (r.earned || 0) });
-      b.append(h('label', { class: 'f' }, 'What it earned (' + (payKind(r) === 'usd' ? '$' : 'Merit') + ')', amt), h('button', { class: 'btn ghost big', onclick: () => { const v = payKind(r) === 'usd' ? Math.round(parseFloat(amt.value) * 100) : parseInt(amt.value, 10); if (!(v >= 0)) return; patch(r.id, Object.assign({}, stripVirtual(r), { earned: v, adjustedBy: me() })); close(); render(); toast('Updated'); } }, 'Save the amount'));
+      b.append(h('label', { class: 'f' }, 'What it earned (' + (payKind(r) === 'usd' ? '$' : 'Tokens') + ')', amt), h('button', { class: 'btn ghost big', onclick: () => { const v = payKind(r) === 'usd' ? Math.round(parseFloat(amt.value) * 100) : parseInt(amt.value, 10); if (!(v >= 0)) return; patch(r.id, Object.assign({}, stripVirtual(r), { earned: v, adjustedBy: me() })); close(); render(); toast('Updated'); } }, 'Save the amount'));
       b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); notQuite(r); } }, 'Not quite · send it back'));
     });
     return;
@@ -1788,7 +1788,7 @@ function parentTaskSheet(r) {
     const def = payNow(r), amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: payKind(r) === 'usd' ? def / 100 : def });
     b.appendChild(h('div', { class: 'eyebrow', style: 'padding:0', text: 'She did it' }));
     if (timed) b.appendChild(h('label', { class: 'f' }, 'Minutes (optional)', m));
-    b.append(h('label', { class: 'f' }, 'It earns (' + (payKind(r) === 'usd' ? '$' : 'Merit') + ')', amt),
+    b.append(h('label', { class: 'f' }, 'It earns (' + (payKind(r) === 'usd' ? '$' : 'Tokens') + ')', amt),
       h('button', { class: 'btn big good', onclick: () => { const v = payKind(r) === 'usd' ? Math.round(parseFloat(amt.value) * 100) : parseInt(amt.value, 10); patch(r.id, Object.assign({}, stripVirtual(r), { status: 'verified', verified: true, verifiedBy: me(), byParent: me(), finishedAt: Date.now(), earned: v >= 0 ? v : def, claimMin: parseInt(m.value, 10) || null, signed: r.signoff ? true : r.signed, signedBy: r.signoff ? me() : r.signedBy })); close(); render(); toast('Marked done for ' + who); } }, 'Mark done for ' + who));
     const why = h('input', { class: 'f', placeholder: 'Sick, away, school event…' });
     b.append(h('div', { class: 'eyebrow', style: 'padding:0', text: 'Or' }), h('label', { class: 'f' }, 'Excuse it today', why),
@@ -1803,7 +1803,7 @@ function adjustSheet(kid) {
     const body = h('div', { class: 'stack' }); b.appendChild(body);
     const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', placeholder: '10' }), why = h('input', { class: 'f', placeholder: 'Read 30 min with Grandma' });
     const draw = () => { clear(body);
-      body.appendChild(h('div', { class: 'seg' }, [['merit', 'Merit'], ['usd', 'Dollars'], ['screen', 'Screen min']].map(([k, l]) => h('button', { class: kind === k ? 'on' : '', onclick: () => { kind = k; draw(); } }, l))));
+      body.appendChild(h('div', { class: 'seg' }, [['merit', 'Tokens'], ['usd', 'Dollars'], ['screen', 'Screen min']].map(([k, l]) => h('button', { class: kind === k ? 'on' : '', onclick: () => { kind = k; draw(); } }, l))));
       body.appendChild(h('div', { class: 'seg' }, h('button', { class: sign > 0 ? 'on' : '', onclick: () => { sign = 1; draw(); } }, 'Add'), h('button', { class: sign < 0 ? 'on' : '', onclick: () => { sign = -1; draw(); } }, 'Take off')));
       body.append(h('label', { class: 'f' }, 'Amount' + (kind === 'usd' ? ' ($)' : kind === 'screen' ? ' (minutes)' : ''), amt), h('label', { class: 'f' }, 'Reason (she sees it)', why));
       body.appendChild(h('button', { class: 'btn big', onclick: () => { let v = parseFloat(amt.value); if (!(v > 0)) { toast('An amount first'); return; } if (kind === 'usd') v = Math.round(v * 100); else v = Math.round(v); put({ id: rid('adj'), type: 'adjust', kid, kind, amt: sign * v, reason: why.value.trim(), by: me(), at: Date.now(), date: AZ.today() }); close(); render(); toast('Bank updated'); } }, 'Save'));
@@ -1817,7 +1817,7 @@ function boostSheet(r) {
     let amt = r.boost != null ? r.boost : r.merit;
     const val = h('div', { style: 'flex:1;text-align:center;font-family:var(--head);font-size:28px;font-weight:700;color:var(--merit)', text: '+' + amt });
     const setA = a => { amt = Math.max(0, a); val.textContent = '+' + amt; };
-    b.append(h('label', { class: 'f' }, 'Note for just today', note), h('div', { class: 'between' }, h('b', { text: 'Merit' }), h('span', { class: 'small muted', text: 'usually +' + r.merit })),
+    b.append(h('label', { class: 'f' }, 'Note for just today', note), h('div', { class: 'between' }, h('b', { text: 'Tokens' }), h('span', { class: 'small muted', text: 'usually +' + r.merit })),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', 'aria-label': 'Less', style: 'width:44px;padding:0', onclick: () => setA(amt - 5) }, '−'), val, h('button', { class: 'btn ghost', 'aria-label': 'More', style: 'width:44px;padding:0', onclick: () => setA(amt + 5) }, '+')),
       h('div', { class: 'row' }, h('button', { class: 'chip', style: 'flex:1', onclick: () => setA(r.merit) }, 'Usual'), h('button', { class: 'chip', style: 'flex:1', onclick: () => setA(r.merit * 3) }, 'Extra ×3'), h('button', { class: 'chip', style: 'flex:1', onclick: () => setA(r.merit * 5) }, 'Big job ×5')),
       h('div', { class: 'small muted', text: 'Tomorrow it goes back to the usual.' }),
@@ -1837,7 +1837,7 @@ function sendSheet(opts) {
       const t = h('input', { class: 'f', value: f.title, placeholder: 'Vacuum and wipe down the car', oninput: e => { f.title = e.target.value; } });
       const n = h('textarea', { class: 'f', rows: 2, placeholder: 'Anything specific? (optional)', oninput: e => { f.note = e.target.value; } }); n.value = f.note;
       body.append(h('label', { class: 'f' }, 'What needs doing', t), h('label', { class: 'f' }, 'Note', n));
-      body.appendChild(h('div', { class: 'row' }, h('b', { style: 'width:56px', text: 'Pay in' }), h('div', { class: 'seg', style: 'flex:1' }, h('button', { class: f.pay === 'merit' ? 'on' : '', onclick: () => { f.pay = 'merit'; f.amt = 10; draw(); } }, 'Merit'), h('button', { class: f.pay === 'usd' ? 'on' : '', onclick: () => { f.pay = 'usd'; f.amt = 500; draw(); } }, 'Dollars'))));
+      body.appendChild(h('div', { class: 'row' }, h('b', { style: 'width:56px', text: 'Pay in' }), h('div', { class: 'seg', style: 'flex:1' }, h('button', { class: f.pay === 'merit' ? 'on' : '', onclick: () => { f.pay = 'merit'; f.amt = 10; draw(); } }, 'Tokens'), h('button', { class: f.pay === 'usd' ? 'on' : '', onclick: () => { f.pay = 'usd'; f.amt = 500; draw(); } }, 'Dollars'))));
       const unit = f.pay === 'usd' ? 100 : 5, show = a => f.pay === 'usd' ? money(a) : '+' + a;
       if (!f.steps) body.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn ghost', 'aria-label': 'Less', style: 'width:44px;padding:0', onclick: () => { f.amt = Math.max(0, f.amt - unit); draw(); } }, '−'), h('div', { style: 'flex:1;text-align:center;font-family:var(--head);font-size:28px;font-weight:700;color:' + (f.pay === 'usd' ? 'var(--cash)' : 'var(--merit)'), text: show(f.amt) }), h('button', { class: 'btn ghost', 'aria-label': 'More', style: 'width:44px;padding:0', onclick: () => { f.amt += unit; draw(); } }, '+')));
       body.appendChild(h('button', { class: 'toggle' + (f.steps ? ' on' : ''), onclick: () => { f.steps = !f.steps; if (f.steps && !f.s[0].t) { const now = AZ.nowMin(); f.s = [{ t: hhmm(now + 60), amt: f.amt }, { t: hhmm(now + 120), amt: Math.round(f.amt / 2 / unit) * unit }]; } draw(); } }, 'The sooner, the more it pays', h('i')));
@@ -2102,7 +2102,7 @@ function libOpen() { try { return JSON.parse(Local.get('lib_open', '[]') || '[]'
 function libKeys(live) { const out = []; [{ title: 'Both girls', f: t => KIDS.every(k => t.kids.includes(k.id)) }].concat(KIDS.map(k => ({ title: k.name + ' only', f: t => t.kids.length === 1 && t.kids[0] === k.id }))).forEach(sec => { SLOTS.map(sl => sl.label).concat(['Weekly']).forEach(l => out.push(sec.title + '|' + l)); }); return out; }
 function routineRow(t) {   // one line: the name, then only what differs from a plain every-day task
   const meta = [];
-  if (t.weekly) meta.push('shows ' + dayShort(t.startDay) + ', full Merit through ' + dayShort(t.dueDay));
+  if (t.weekly) meta.push('shows ' + dayShort(t.startDay) + ', all the tokens through ' + dayShort(t.dueDay));
   else if (daysLabel(t.days) !== 'Every day') meta.push(daysLabel(t.days));
   if (t.by) meta.push('by ' + AZ.hm12(t.by) + ' for +' + settings().ontime);
   if (t.win) meta.push(AZ.hm12(t.win.from) + ' to ' + AZ.hm12(t.win.until) + ' next morning · out after ' + AZ.hm12(t.win.after));
@@ -2129,12 +2129,12 @@ function editTask(t) {
         if (f.win) body.appendChild(h('div', { class: 'row', style: 'gap:8px' }, ...[['Shows from', 'from'], ['Out after', 'after'], ['Closes next morning', 'until']].map(([l, k]) => h('label', { class: 'f', style: 'flex:1' }, l, h('input', { class: 'f', type: 'time', value: f.win[k], onchange: e => { f.win[k] = e.target.value || f.win[k]; } })))));
         else body.appendChild(h('label', { class: 'f' }, 'On-time bonus if done by (optional)', h('input', { class: 'f', type: 'time', value: f.by || '', onchange: e => { f.by = e.target.value || null; } })));
       } else {
-        body.appendChild(h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1' }, 'Shows up on', h('select', { class: 'f', onchange: e => { f.startDay = +e.target.value; } }, DAYS3.map((d, i) => h('option', { value: i, selected: f.startDay === i }, d)))), h('label', { class: 'f', style: 'flex:1' }, 'Full Merit through', h('select', { class: 'f', onchange: e => { f.dueDay = +e.target.value; } }, DAYS3.map((d, i) => h('option', { value: i, selected: f.dueDay === i }, d))))));
-        body.appendChild(h('div', { class: 'small muted', text: 'Half Merit the day after, then it stays on the list as owed.' }));
+        body.appendChild(h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1' }, 'Shows up on', h('select', { class: 'f', onchange: e => { f.startDay = +e.target.value; } }, DAYS3.map((d, i) => h('option', { value: i, selected: f.startDay === i }, d)))), h('label', { class: 'f', style: 'flex:1' }, 'All the tokens through', h('select', { class: 'f', onchange: e => { f.dueDay = +e.target.value; } }, DAYS3.map((d, i) => h('option', { value: i, selected: f.dueDay === i }, d))))));
+        body.appendChild(h('div', { class: 'small muted', text: 'Half the tokens the day after, then it stays on the list as owed.' }));
       }
       const how = h('textarea', { class: 'f', rows: 2, placeholder: 'What “done” looks like, in her words', oninput: e => { f.how = e.target.value.trim() || null; } }); how.value = f.how || '';
       body.appendChild(h('label', { class: 'f' }, 'What’s expected (she sees this)', how));
-      body.appendChild(h('label', { class: 'f' }, 'Merit', h('input', { class: 'f', type: 'number', inputmode: 'numeric', value: f.merit, onchange: e => { f.merit = parseInt(e.target.value, 10) || 0; } })));
+      body.appendChild(h('label', { class: 'f' }, 'Tokens', h('input', { class: 'f', type: 'number', inputmode: 'numeric', value: f.merit, onchange: e => { f.merit = parseInt(e.target.value, 10) || 0; } })));
       body.appendChild(h('button', { class: 'toggle' + (f.signoff ? ' on' : ''), onclick: () => { f.signoff = !f.signoff; draw(); } }, 'Needs a sign-off (tutor or parent)', h('i')));
       if (f.auto) body.appendChild(h('div', { class: 'small muted', text: 'Checks itself from ' + (f.auto === 'pack' ? 'the Howler Pack' : f.auto === 'jar' ? 'the Wonder Jar' : f.auto + ' minutes in Ad Astra / Wayfinder') + (f.target ? ': Sedona ' + f.target.sedona + ' min, River ' + f.target.river + ' min' : '') + '.' }));
       body.appendChild(h('button', { class: 'toggle' + (f.active !== false ? ' on' : ''), onclick: () => { f.active = f.active === false; draw(); } }, 'Active', h('i')));
@@ -2179,7 +2179,7 @@ function meritChart(series, days) {   // one axis, Merit so far; a hover label p
   const W = 340, H = 130, pad = { l: 34, r: 98, t: 10, b: 20 }, all_ = series.flatMap(s => s.v.filter(v => v != null)), top = Math.max(50, Math.ceil(Math.max(...all_, 0) * 1.1 / 50) * 50);
   const x = i => pad.l + (W - pad.l - pad.r) * (days.length > 1 ? i / (days.length - 1) : 0), y = v => pad.t + (H - pad.t - pad.b) * (1 - v / top);
   const svg = document.createElementNS(SVGNS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Merit so far: ' + series.map(s => s.name + ' ' + (s.v.filter(v => v != null).pop() || 0)).join(', '));
+  svg.setAttribute('aria-label', 'Tokens so far: ' + series.map(s => s.name + ' ' + (s.v.filter(v => v != null).pop() || 0)).join(', '));
   const el = (n, a, txt) => { const e = document.createElementNS(SVGNS, n); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
   [0, top / 2, top].forEach(v => { el('line', { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: '#E4E6EE', 'stroke-width': 1 }); el('text', { x: pad.l - 5, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 10, fill: '#555B6B' }, String(v)); });
   const step = days.length > 10 ? 7 : 1; days.forEach((d, i) => { if (i % step === 0) el('text', { x: x(i), y: H - 5, 'text-anchor': 'middle', 'font-size': 10, fill: '#555B6B' }, days.length > 10 ? String(+d.slice(8)) : 'MTWTFSS'[i]); });
@@ -2230,7 +2230,7 @@ function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n 
 function meritTotals(ids) {   // Merit earned today, this month and ever (Chris, Dec 18, 2026)
   const today = AZ.today(), mon = today.slice(0, 8) + '01', g = h('div', { class: 'mtot' }, h('span'), h('span', { class: 'h', text: 'Today' }), h('span', { class: 'h', text: 'This month' }), h('span', { class: 'h', text: 'Ever' }));
   ids.forEach(id => g.append(h('b', { class: 'small' }, swatch(id), person(id).name), ...[[today, today], [mon, today], ['2000-01-01', today]].map(([a, b]) => h('span', { class: 'v', text: String(earnedOn(id, a, b).merit) }))));
-  return h('div', { class: 'card stack', style: 'gap:8px' }, h('b', { text: 'Merit earned' }), g, h('div', { class: 'small muted', text: 'Tasks, kindness and tutoring. Not counting swaps, interest or adjustments.' }));
+  return h('div', { class: 'card stack', style: 'gap:8px' }, h('b', { text: 'Tokens earned' }), g, h('div', { class: 'small muted', text: 'Tasks, kindness and tutoring. Not counting swaps, interest or adjustments.' }));
 }
 function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 PARENT_VIEWS.dash = function (app) {
@@ -2254,7 +2254,7 @@ PARENT_VIEWS.dash = function (app) {
     : [{ name: per === 'week' ? 'this week' : 'this month', color: kidColor(who), ink: 'color-mix(in srgb,' + kidColor(who) + ' 75%,#000)', v: cumMerit(who, days) }, { name: per === 'week' ? 'last week' : 'last month', color: '#7D8395', ink: '#555B6B', dash: true, v: cumMerit(who, pdays).slice(0, days.length) }];
   const diff = tot - was;
   col.appendChild(h('div', { class: 'card stack', style: 'gap:6px;border-top:5px solid ' + (who === 'both' ? 'var(--edge)' : kidColor(who)) },
-    h('div', { class: 'between' }, h('b', { text: 'Merit ' + (back ? 'in the ' + R.label : per === 'week' ? 'this week' : 'this month') }), h('span', { class: 'small muted', text: who === 'both' ? ids.map(id => person(id).name + ' ' + st[id].merit).join(' · ') : '' })),
+    h('div', { class: 'between' }, h('b', { text: 'Tokens ' + (back ? 'in the ' + R.label : per === 'week' ? 'this week' : 'this month') }), h('span', { class: 'small muted', text: who === 'both' ? ids.map(id => person(id).name + ' ' + st[id].merit).join(' · ') : '' })),
     h('div', { class: 'row', style: 'align-items:baseline;gap:10px' }, h('div', { style: 'font-family:var(--head);font-size:34px;font-weight:700;color:var(--merit)', text: String(tot) }),
       h('div', { class: 'small', style: 'font-weight:700;color:' + (diff >= 0 ? 'var(--good)' : 'var(--bad)'), text: (diff ? (diff > 0 ? '+' : '−') + Math.abs(diff) + ' vs ' : 'same as ') + (per === 'week' ? 'last week' : 'last month') + (live ? ' by ' + (per === 'week' ? AZ.dayName(today) : 'the ' + ordinal(+today.slice(8))) : '') }), cash ? h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: '+' + money(cash) + ' cash' }) : null),
     meritChart(series, days)));
@@ -2270,10 +2270,10 @@ PARENT_VIEWS.dash = function (app) {
 function claudeText(ids, R, st, pv) {   // plain words, no names of people outside the family
   const L = [], st_ = settings();
   L.push('I’m a parent. Here’s how my daughters did with their chores and routines in Stitch, our family task app, from ' + AZ.pretty(R.from) + ' to ' + AZ.pretty(R.to) + '. Help me understand it and suggest what to praise and what to talk with each of them about. Keep it encouraging and practical.');
-  L.push('How it works: tasks earn Merit; ' + st_.meritPerDollar + ' Merit = $1, ' + st_.meritPer30 + ' Merit = ' + blockMin() + ' min of weekend screen time. Savings earn ' + st_.interestPct + '% every Sunday.');
+  L.push('How it works: tasks earn tokens; ' + st_.meritPerDollar + ' tokens = $1, ' + st_.meritPer30 + ' tokens = ' + blockMin() + ' min of weekend screen time. Savings earn ' + st_.interestPct + '% every Sunday.');
   ids.forEach(id => { const s = st[id], p = pv[id], nm = person(id).name;
     L.push('', '## ' + nm);
-    L.push('Merit earned: ' + s.merit + ' (the period before: ' + p.merit + ')' + (s.cents ? '; cash earned ' + money(s.cents) : '') + '.');
+    L.push('Tokens earned: ' + s.merit + ' (the period before: ' + p.merit + ')' + (s.cents ? '; cash earned ' + money(s.cents) : '') + '.');
     if (s.pct != null) L.push('Routines done: ' + s.done + ' of ' + s.n + ' (' + s.pct + '%; before: ' + (p.pct == null ? 'n/a' : p.pct + '%') + ').');
     s.grid.forEach(r => { const n = r.cells.reduce((a, c) => a + c.n, 0), d = r.cells.reduce((a, c) => a + c.done, 0); L.push('- ' + r.sl.label + ': ' + d + ' of ' + n); });
     if (s.missTop.length) L.push('Not done: ' + s.missTop.slice(0, 6).map(([t, c]) => t + ' ×' + c).join(', ') + '.');
@@ -2282,7 +2282,7 @@ function claudeText(ids, R, st, pv) {   // plain words, no names of people outsi
     if (s.redone.length) L.push('Sent back to redo: ' + s.redone.length + '.');
     if (s.kud.length) L.push('Caught being: ' + s.kud.map(k => k.trait).join(', ') + '.');
     if (s.tut.length) L.push('Tutoring: ' + s.tut.length + ' sessions; effort ' + s.tut.map(t => t.effort).join(', ') + '; respect ' + s.tut.map(t => t.respect).join(', ') + '.');
-    L.push('Money: paid out ' + money(s.paid) + '; screen time used ' + (mins(s.screen) || '0 min') + '; saved ' + money(s.saved) + (s.interest ? ' plus ' + money(s.interest) + ' interest' : '') + '. In her bank now: ' + bank(id).merit + ' Merit, ' + money(bank(id).saved) + ' in savings' + (get_goal(id) ? ' toward ' + get_goal(id).title + ' (' + money(get_goal(id).cents) + ')' : '') + '.');
+    L.push('Money: paid out ' + money(s.paid) + '; screen time used ' + (mins(s.screen) || '0 min') + '; saved ' + money(s.saved) + (s.interest ? ' plus ' + money(s.interest) + ' interest' : '') + '. In her bank now: ' + bank(id).merit + ' tokens, ' + money(bank(id).saved) + ' in savings' + (get_goal(id) ? ' toward ' + get_goal(id).title + ' (' + money(get_goal(id).cents) + ')' : '') + '.');
   });
   return L.join('\n');
 }
@@ -2419,7 +2419,7 @@ function summarySheet(kid, wk, forParent) {
   const s = weekStats(kid, wk), prev = weekStats(kid, AZ.addDays(wk, -7)), nm = person(kid).name, you = !forParent;
   sheet((you ? 'Your week' : nm + '’s week') + ' · ' + weekSpan(wk), (b) => {
     b.appendChild(h('div', { 'aria-hidden': 'true', style: 'height:6px;border-radius:3px;background:' + kidColor(kid) }));
-    b.appendChild(h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Merit earned' }), h('div', { class: 'v', text: s.merit }), h('div', { class: 'small muted', text: delta(s.merit, prev.merit).replace(/^ · /, '') || ' ' })),
+    b.appendChild(h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Tokens earned' }), h('div', { class: 'v', text: s.merit }), h('div', { class: 'small muted', text: delta(s.merit, prev.merit).replace(/^ · /, '') || ' ' })),
       h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Done' }), h('div', { class: 'v', text: s.pct == null ? '–' : s.pct + '%' }), h('div', { class: 'small muted', text: s.done.length + ' of ' + s.rows.length + delta(s.pct, prev.pct, ' pts').replace(' from last week', '') })),
       s.cents ? h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Cash earned' }), h('div', { class: 'v', style: 'color:var(--cash)', text: money(s.cents) })) : null));
     const wins = [];
@@ -2447,7 +2447,7 @@ function summaryCard(kid, forParent) {
   const s = weekStats(kid, wk);
   const card = h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(kid) },
     h('div', { class: 'between' }, h('b', null, forParent ? swatch(kid) : null, forParent ? person(kid).name + '’s week' : (AZ.weekday(AZ.today()) === 0 ? 'Your week so far' : 'Your week')), h('button', { class: 'btn ghost', style: 'width:44px;padding:0', 'aria-label': 'Hide', onclick: () => { Local.set(key, '1'); render(); } }, '✕')),
-    h('div', { class: 'small muted', text: s.merit + ' Merit' + (s.cents ? ' + ' + money(s.cents) : '') + ' · ' + (s.pct == null ? 'nothing yet' : s.pct + '% done') + (s.kud.length ? ' · caught being ' + andList(Object.keys(s.traits)) : '') }),
+    h('div', { class: 'small muted', text: s.merit + ' tokens' + (s.cents ? ' + ' + money(s.cents) : '') + ' · ' + (s.pct == null ? 'nothing yet' : s.pct + '% done') + (s.kud.length ? ' · caught being ' + andList(Object.keys(s.traits)) : '') }),
     h('button', { class: 'btn', onclick: () => summarySheet(kid, wk, forParent) }, forParent ? 'See ' + person(kid).name + '’s week' : 'See your week'));
   return card;
 }
@@ -2477,7 +2477,7 @@ function reportCard(kid, wk, end) {
   const merit = em.filter(r => payKind(r) === 'merit').reduce((s, r) => s + (r.earned || 0), 0) + kud.reduce((s, x) => s + x.amt, 0) + tut.reduce((s, x) => s + (x.bonus || 0), 0);
   const cents = em.filter(r => payKind(r) === 'usd').reduce((s, r) => s + (r.earned || 0), 0);
   const sw = all('swap').filter(x => x.kid === kid && x.date >= wk && x.date <= end);
-  lines.push(['Earned', merit + ' Merit' + (cents ? ' + ' + money(cents) : '')]);
+  lines.push(['Earned', merit + ' tokens' + (cents ? ' + ' + money(cents) : '')]);
   if (sw.length) lines.push(['Swapped', sw.map(x => { const w = swapOf(x); return swapAmt(w.from, w.give).replace(' screen time', '') + ' → ' + swapAmt(w.to, w.get).replace(' screen time', ' screen'); }).join(', ')]);
   const t2 = h('table', { class: 'rep' }); lines.forEach(([a, b2]) => t2.appendChild(h('tr', null, h('td', { text: a }), h('td', { text: b2 })))); card.appendChild(t2);
   card.appendChild(h('button', { class: 'btn ghost', onclick: () => summarySheet(kid, wk, true) }, 'Weekly summary ›'));
@@ -2494,7 +2494,7 @@ PARENT_VIEWS.settings = function (app) {
   // rates
   const st = settings();
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Rates' }),
-    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for one screen block', 'meritPer30', st), rateRow('Screen block (min)', 'screenBlock', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Savings interest (% each Sunday)', 'interestPct', st), rateRow('Interest only on the first $ (0 = no cap)', 'interestCapDollars', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
+    rateRow('Tokens for $1', 'meritPerDollar', st), rateRow('Tokens for one screen block', 'meritPer30', st), rateRow('Screen block (min)', 'screenBlock', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Savings interest (% each Sunday)', 'interestPct', st), rateRow('Interest only on the first $ (0 = no cap)', 'interestCapDollars', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
     h('label', { class: 'f' }, 'Tutor’s name (kept in your private family data)', h('input', { class: 'f', value: st.tutorName || '', placeholder: 'First name', onchange: e => { const cur = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { tutorName: e.target.value.trim() }) })); toast('Saved'); } })),
     h('div', { class: 'small muted', text: 'Cash isn’t capped. Rates apply from now on.' })));
   // sync

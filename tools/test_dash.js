@@ -30,8 +30,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const t = await p.evaluate(() => document.querySelector('#app').innerText);
   ok(t.includes(String(want[0])) && new RegExp((want[0] === want[1] ? 'same as' : '[+−]' + Math.abs(want[0] - want[1]) + ' vs') + ' last week by Saturday').test(t), 'Merit this week, against last week up to the same day: ' + JSON.stringify(want));
   { const want2 = await p.evaluate(() => [earnedOn('sedona', AZ.today(), AZ.today()).merit, earnedOn('sedona', '2026-12-01', AZ.today()).merit, earnedOn('sedona', '2000-01-01', AZ.today()).merit]); const mt = await p.locator('.mtot').innerText();
-    ok(want2.every(v => mt.includes(String(v))) && /Today/i.test(mt) && /This month/i.test(mt) && /Ever/i.test(mt), 'Merit earned today, this month and ever: ' + JSON.stringify(want2)); }
-  ok(await p.locator('svg[role=img][aria-label^="Merit so far"] path').count() === 2, 'a line for this week and a dashed one for last week');
+    ok(want2.every(v => mt.includes(String(v))) && /Today/i.test(mt) && /This month/i.test(mt) && /Ever/i.test(mt), 'Tokens earned today, this month and ever: ' + JSON.stringify(want2)); }
+  ok(await p.locator('svg[role=img][aria-label^="Tokens so far"] path').count() === 2, 'a line for this week and a dashed one for last week');
   ok(await p.locator('.grow .gc').count() >= 21, 'Done, day by day: a square per part of the day per day');
   ok(/Morning/.test(t) && /Evening/.test(t) && /% done/.test(t), 'rows by part of the day, with the % done');
   ok(/PAID OUT\s*\$5/i.test(t) && /SAVED\s*\$3/i.test(t), 'paid out $5, saved $3');
@@ -42,7 +42,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   // Both
   await p.click('.seg button:has-text("Both")'); await p.waitForTimeout(150);
-  ok(await p.locator('svg[role=img][aria-label^="Merit so far"] path').count() === 2 && /Worth a word with Sedona[\s\S]*Worth a word with River/i.test(await p.evaluate(() => document.querySelector('#app').innerText)), 'Both: a line per girl and a word for each');
+  ok(await p.locator('svg[role=img][aria-label^="Tokens so far"] path').count() === 2 && /Worth a word with Sedona[\s\S]*Worth a word with River/i.test(await p.evaluate(() => document.querySelector('#app').innerText)), 'Both: a line per girl and a word for each');
   ok(/SCREEN\s*1 h/i.test(await p.evaluate(() => document.querySelector('#app').innerText)), 'screen time used adds up across both');
   // Month and paging
   await p.click('.seg button:has-text("Month")'); await p.waitForTimeout(150);
@@ -54,7 +54,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('button:has-text("Copy for Claude")'); await p.waitForTimeout(200);
   const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   ok(/^I’m a parent\./.test(clip) && /## Sedona/.test(clip) && /## River/.test(clip) && /Not done: .*Study time/.test(clip), 'Copy for Claude puts a plain summary on the clipboard');
-  ok(!/tutorName|token|gist/i.test(clip), 'with nothing private in it');
+  ok(!/tutorName|gist|ghp_|sk-ant/i.test(clip), 'with nothing private in it');
   await p.click('button:has-text("Full report")'); await p.waitForTimeout(150);
   ok(/Weekly report/.test(await p.evaluate(() => document.querySelector('#app').innerText)) && await p.locator('#nav button.on:has-text("Dashboard")').count() === 1, 'the full report is a tap away');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
