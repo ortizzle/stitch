@@ -824,7 +824,7 @@ function claimSheet(r, kid) {
 }
 function tutorKidCard(kid, date) {
   const rep = get('tutor_' + kid + '_' + date), st = settings(), w = tutorWho();
-  if (!rep) return null;   // shown once a parent logs tonight's session
+  if (!rep || rep.none) return null;   // shown once a parent logs tonight's session
   if (rep) return h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)),
     h('div', null, h('div', { style: 'font-weight:700', text: 'Tutoring report · +' + (rep.bonus || 0) }), h('div', { class: 'small', text: 'Respect: ' + (rep.respect === 'ok' ? 'OK' : rep.respect) + ' · Effort: ' + (rep.effort === 'ok' ? 'OK' : rep.effort) + (rep.note ? ' · “' + rep.note + '”' : '') })));
 }
@@ -1750,6 +1750,12 @@ function notQuite(r) {
     b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified', 'quality', 'fullAmt'].forEach(k => delete x[k]); x.status = 'open'; x.redone = (r.redone || 0) + 1; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); put(x); close(); render(); } }, 'Send it back'));
   });
 }
+function noSession(kid, date) {
+  put({ id: 'tutor_' + kid + '_' + date, type: 'tutor', kid, date, none: true, by: me(), bonus: 0, at: Date.now() });
+  delete TUT_OPEN[kid]; delete TUT_EDIT[kid]; render();
+  toast('No tutoring tonight for ' + person(kid).name, { label: 'Undo', run: () => undoNoSession(kid, date) });
+}
+function undoNoSession(kid, date) { const id = 'tutor_' + kid + '_' + date, cur = get(id); if (cur && cur.none) del(id); TUT_OPEN[kid] = true; render(); }
 function tutorPts(f) { const st = settings(); return (f.respect === 'great' ? st.tRespGreat : f.respect === 'ok' ? st.tRespOk : 0) + (f.effort === 'strong' ? st.tEffStrong : f.effort === 'ok' ? st.tEffOk : 0); }
 function tutorWho() { return settings().tutorName || 'your tutor'; }
 function tutorCard(kid, date) {
@@ -1758,6 +1764,12 @@ function tutorCard(kid, date) {
   const card = h('div', { class: 'card stack', style: 'gap:10px' });
   const draw = () => {
     clear(card);
+    if (cur.none && !TUT_EDIT[kid]) {   // No session, saved and visible (Chris, Dec 18, 2026: tapping it used to close the form with no sign anything happened)
+      card.style.gap = '4px';
+      card.appendChild(h('div', { class: 'between' }, h('span', { class: 't' }, h('b', null, swatch(kid), 'No tutoring tonight · ' + person(kid).name + ' ✓'), h('div', { class: 'small muted', text: 'Marked by ' + person(cur.by).name + ' at ' + AZ.clock(cur.at) + '. Homework needs Mom or Dad’s sign-off tonight.' })),
+        h('button', { class: 'btn ghost', style: 'padding:0 14px;flex:none', onclick: () => undoNoSession(kid, date) }, 'Undo')));
+      return;
+    }
     if (cur.work && !TUT_EDIT[kid]) {   // saved: one line, so the rest of Tonight is in reach
       card.style.gap = '4px';
       card.appendChild(h('div', { class: 'between' }, h('span', { class: 't' }, h('b', null, swatch(kid), 'Tutoring · ' + person(kid).name + ' · +' + (cur.bonus || 0)), h('div', { class: 'small muted', text: 'Work ' + cur.work + ' · effort ' + (cur.effort === 'ok' ? 'OK' : cur.effort) + ' · respect ' + (cur.respect === 'ok' ? 'OK' : cur.respect) + (cur.note ? ' · “' + cur.note + '”' : '') })),
@@ -1766,7 +1778,7 @@ function tutorCard(kid, date) {
     }
     card.style.gap = '10px';
     card.appendChild(h('div', { class: 'between', style: 'gap:10px' }, h('b', { text: 'How did tutoring go? · ' + person(kid).name + (settings().tutorName ? ' with ' + settings().tutorName : '') }),
-      cur.work ? null : h('button', { class: 'btn ghost', style: 'padding:0 14px;flex:none', onclick: () => { delete TUT_OPEN[kid]; render(); } }, 'No session')));
+      cur.work ? null : h('button', { class: 'btn ghost', style: 'padding:0 14px;flex:none', onclick: () => noSession(kid, date) }, 'No session')));
     card.appendChild(h('div', { class: 'small muted', text: 'Respect and effort earn her up to +' + (settings().tRespGreat + settings().tEffStrong) + '. Work done signs off homework.' }));
     [['work', 'Work done', ['yes', 'partly', 'no']], ['effort', 'Effort', ['strong', 'ok', 'low']], ['respect', 'Respect', ['great', 'ok', 'needs work']]].forEach(([k, label, opts]) => card.appendChild(h('div', { class: 'row' }, h('span', { class: 'small muted', style: 'width:76px', text: label }), h('div', { class: 'chips', style: 'flex:1' }, opts.map(o => h('button', { class: 'chip' + (f[k] === o ? ' on' : ''), style: 'flex:1', onclick: () => { f[k] = o; draw(); } }, o === 'ok' ? 'OK' : o[0].toUpperCase() + o.slice(1)))))));
     const note = h('input', { class: 'f', placeholder: 'Anything she said (optional)', value: cur.note || '' });
@@ -2030,7 +2042,7 @@ function reportCard(kid, wk, end) {
   if (sent.length) lines.push(['Sent by you', sentDone.length + ' of ' + sent.length + ' done']);
   const linger = rows.filter(r => !isDone(r) && (r.kind !== 'routine') && r.status !== 'rejected');
   if (linger.length) lines.push(['Missed or open', linger.map(r => r.title).join(', ')]);
-  const tut = all('tutor').filter(x => x.kid === kid && x.date >= wk && x.date <= end).sort((a, b) => a.date.localeCompare(b.date));
+  const tut = all('tutor').filter(x => x.kid === kid && x.date >= wk && x.date <= end && !x.none).sort((a, b) => a.date.localeCompare(b.date));
   tut.forEach(x => lines.push(['Tutor · ' + AZ.pretty(x.date), 'respect ' + (x.respect === 'ok' ? 'OK' : x.respect) + ', effort ' + (x.effort === 'ok' ? 'OK' : x.effort) + ', work ' + x.work + ' · +' + (x.bonus || 0)]));
   const kud = all('kudos').filter(x => x.kid === kid && x.date >= wk && x.date <= end);
   if (kud.length) lines.push(['Caught being kind', plural(kud.length, 'time')]);
