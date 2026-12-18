@@ -303,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v38 · added tasks and pitches stand apart';
+const APP_VERSION = 'v39 · confirm right on each item';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -2042,7 +2042,9 @@ PARENT_VIEWS.check = function (app) {
     const URANK = { late: 0, soon: 1 }, ur = r => URANK[urgency(r)] ?? 2;
     const nope = list.filter(missed);
     const todo = list.filter(r => !isDone(r) && !excused(r) && !gone(r) && !missed(r)).sort((a, c) => ur(a) - ur(c) || slotIdx(a) - slotIdx(c) || dueMin(a) - dueMin(c));   // late, then due soon, then the rest (Chris, Dec 17, 2026)
-    col.appendChild(h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + doneT.length + ' done · ' + todo.length + ' to go' + (todo.filter(r => urgency(r) === 'late').length ? ' · ' + todo.filter(r => urgency(r) === 'late').length + ' late' : '')));
+    const mine = items.filter(r => r.kid === k.id);
+    col.appendChild(h('div', { class: 'between', style: 'gap:8px' }, h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + doneT.length + ' done · ' + todo.length + ' to go' + (todo.filter(r => urgency(r) === 'late').length ? ' · ' + todo.filter(r => urgency(r) === 'late').length + ' late' : '')),
+      mine.length ? h('button', { class: 'btn good', style: 'min-height:40px;padding:0 12px;flex:none;font-size:13px', onclick: () => { mine.forEach(r => patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: r.auto_done ? r.quality : r.quality || 'good' }))); render(); toast(k.name + ': all good · ' + mine.length + ' confirmed'); } }, '✓ All good · ' + mine.length) : null));;
     col.appendChild(phoneLine(k.id));
     const l = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) });
     doneT.forEach(r => l.appendChild(doneRow(r)));
@@ -2160,7 +2162,9 @@ function partialSheet(r) {
   });
 }
 function rateRow3(r) {
-  if (r.auto_done) return h('button', { class: 'btn ghost', style: 'padding:0 10px;color:var(--bad)', onclick: () => notQuite(r) }, 'Not quite');   // her app checked it: minutes, not quality
+  if (r.auto_done) return h('div', { class: 'row', style: 'width:100%;gap:6px;margin-top:6px' },   // her app checked it: OK right here, or Not quite (Chris, Dec 18, 2026: act on each item)
+    h('button', { class: 'btn ghost', style: 'flex:2;padding:0 6px;color:var(--good);font-weight:800', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me() })); render(); toast('Confirmed · ' + r.title); } }, '✓ OK'),
+    h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px;color:var(--bad)', onclick: () => notQuite(r) }, 'Not quite'));
   return h('div', { class: 'row', style: 'width:100%;gap:6px;margin-top:6px' },
     h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px', onclick: () => rate(r, 'good') }, 'Good'),
     h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px', onclick: () => partialSheet(r) }, 'Partly · ' + fmtPay(r, Math.round((r.earned || 0) * settings().partialPct / 100))),
