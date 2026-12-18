@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const PORT = process.argv[2] || 4520, URL = 'http://localhost:' + PORT + '/';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const fill = () => { let i = 0; const big = 'x'.repeat(100000), small = 'x'.repeat(500); try { while (true) localStorage.setItem('filler_' + i++, big); } catch (e) { } try { while (true) localStorage.setItem('fills_' + i++, small); } catch (e) { } };
-const row = p => p.locator('#app .item:has-text("Brush your teeth"):not(:has-text("before bed"))');
+const row = p => p.locator('#app .item:has-text("Teeth sparkling ✨"):not(:has-text("before bed"))');
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 412, height: 900 } }); const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));

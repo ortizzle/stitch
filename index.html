@@ -284,10 +284,11 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <body>
 <div id="app"></div>
 <nav id="nav"><div class="in"></div></nav>
+<script src="ortiz-drive.js"></script>
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v30 · screen time in 45-min blocks';
+const APP_VERSION = 'v31 · tokens, side quests, a real statement';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -508,8 +509,8 @@ function themeOf(pid) { const p = get('profile_' + pid); return (p && p.theme) |
 // ───────────────────────── the routine library (seeded once from Chris's list, Dec 16, 2026)
 const WEEKDAYS = [1, 2, 3, 4, 5], EVERY = [0, 1, 2, 3, 4, 5, 6], WEEKEND = [6, 0];
 const SEED_TASKS = [
-  { id: 'teeth_am', title: 'Brush your teeth', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
-  { id: 'bed', title: 'Make your bed', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
+  { id: 'teeth_am', title: 'Teeth sparkling ✨', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
+  { id: 'bed', title: 'Bed crisp 🧑‍🍳', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
   { id: 'hair', title: 'Neat hair', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
   { id: 'dogs_am', title: 'Feed the dogs breakfast', kids: ['sedona'], days: EVERY, slot: 'morning', merit: 5, by: '08:00', cat: 'pets' },
   { id: 'homework', title: 'Homework complete', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'afterschool', merit: 15, cat: 'school', signoff: true, how: 'Check Schoology for anything due tomorrow · finish every assignment · put it in your bag. Your tutor or Mom or Dad signs it off.' },
@@ -529,7 +530,9 @@ const SEED_TASKS = [
   // the next morning, before school. After that she can still say she took it out (a parent confirms).
   { id: 'trash', title: 'Take out the trash', kids: ['sedona'], days: [2], slot: 'evening', merit: 10, cat: 'home', icon: '🗑️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Bins to the curb after 6 PM, lid closed.' },
   { id: 'recycle', title: 'Take out the recycling', kids: ['river'], days: [4], slot: 'evening', merit: 10, cat: 'home', icon: '♻️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Recycling bin to the curb after 6 PM, lid closed.' },
-  { id: 'teeth_pm', title: 'Brush your teeth before bed', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
+  { id: 'floss', title: 'Floss 🧵', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
+  { id: 'mouthwash', title: 'Mouthwash swish 🫧', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
+  { id: 'teeth_pm', title: 'Teeth sparkling before bed ✨', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
   { id: 'laundry', title: 'Do your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 20, cat: 'room' },
   { id: 'fold', title: 'Fold and put away your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 30, cat: 'room', note: 'All the tokens by Sunday night, half on Monday.' },
   { id: 'cleaners', title: 'Clean your room for the cleaners', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 1, merit: 40, cat: 'room', note: 'Before Wednesday morning: full by Monday night, half on Tuesday.', how: 'Everything off the floor, bed made, desk and dresser cleared so they can dust and vacuum.' },
@@ -541,6 +544,15 @@ const QUICK = [   // quick picks on the parent's Send sheet
   { title: 'Rinse and refill the dog water bowls', merit: 5, slot: 'afterschool', cat: 'pets', est: 10 },
   { title: 'Room reset', merit: 20, slot: 'evening', cat: 'room', est: 20, photo: true },
 ];
+function driveAllowed() { return !PREVIEW && !PEEK && isParent(realMe()); }   // a dated copy in Google Drive, from a parent's phone only (Chris, Dec 18, 2026)
+function driveCheck() { if (window.OrtizDrive && driveAllowed()) try { OrtizDrive.check(); } catch (e) { /* optional */ } }
+const V31_NAMES = { bed: ['Make your bed', 'Bed crisp 🧑‍🍳'], teeth_am: ['Brush your teeth', 'Teeth sparkling ✨'], teeth_pm: ['Brush your teeth before bed', 'Teeth sparkling before bed ✨'] };
+function migrateV31() {   // fun names (Chris, Dec 18, 2026, like his "hair snatched"), flossing and mouthwash +5 each. Only after a good pull, so a newer edit in the Gist is seen first; a name a parent changed is left alone.
+  if (!get('seeded') || get('seeded_v31')) return;
+  Object.entries(V31_NAMES).forEach(([id, [was, now]]) => { const t = get('task_' + id); if (t && t.title === was) put(Object.assign({}, t, { title: now })); });
+  ['floss', 'mouthwash'].forEach(id => { if (!DB.records['task_' + id]) put(Object.assign({ type: 'task' }, SEED_TASKS.find(t => t.id === id), { id: 'task_' + id, active: true })); });
+  put({ id: 'seeded_v31', type: 'flag', at: Date.now() });
+}
 function seedLibrary() {
   // v28 (Chris, Dec 18, 2026): trash (Sedona, Tue night) and recycling (River, Thu night) for families already set up. Stamped old so an edit always wins.
   if (get('seeded') && !DB.records.seeded_v28) { ['trash', 'recycle'].forEach(id => { if (!DB.records['task_' + id]) DB.records['task_' + id] = Object.assign({ type: 'task' }, SEED_TASKS.find(t => t.id === id), { id: 'task_' + id, active: true, updatedAt: 1 }); }); DB.records.seeded_v28 = { id: 'seeded_v28', type: 'flag', at: Date.now(), updatedAt: 1 }; changed(); }
@@ -552,7 +564,7 @@ function seedLibrary() {
   // Stamped "now", a phone that starts empty (joining, or storage that can't keep anything) re-seeded before it had pulled, and its
   // fresh defaults overwrote every parent's routine edits in the family Gist (Chris, Dec 17, 2026: "the hair routine … reverts").
   SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) DB.records['task_' + t.id] = Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true, updatedAt: 1 }); });
-  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
+  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28', 'seeded_v31'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
   changed();
 }
 function tasks() { return all('task').filter(t => t.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)); }
@@ -2548,6 +2560,7 @@ PARENT_VIEWS.settings = function (app) {
     rateRow('Tokens for $1', 'meritPerDollar', st), rateRow('Tokens for one screen block', 'meritPer30', st), rateRow('Screen block (min)', 'screenBlock', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Savings interest (% each Sunday)', 'interestPct', st), rateRow('Interest only on the first $ (0 = no cap)', 'interestCapDollars', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
     h('label', { class: 'f' }, 'Tutor’s name (kept in your private family data)', h('input', { class: 'f', value: st.tutorName || '', placeholder: 'First name', onchange: e => { const cur = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { tutorName: e.target.value.trim() }) })); toast('Saved'); } })),
     h('div', { class: 'small muted', text: 'Cash isn’t capped. Rates apply from now on.' })));
+  if (window.OrtizDrive && driveAllowed()) { const dv = h('div', { class: 'card stack' }, h('b', { text: 'Back up to Google Drive' }), h('div', { class: 'small muted', text: 'A dated copy of the family’s Stitch data in your Drive (Ortiz App Backups › Stitch), saved whenever something changed. A copy you keep, apart from the family sync.' })); try { dv.appendChild(OrtizDrive.settingsBlock({ buttonClass: 'btn ghost', hintClass: 'small muted' })); } catch (e) { /* drive unavailable */ } col.appendChild(dv); }
   // sync
   col.appendChild(syncCard());
   // passcode
@@ -2671,8 +2684,8 @@ async function boot() {
   if (!PREVIEW) {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-    if (Sync.on()) { await Sync.pull(); if (!isParent(id)) { applyAuto(id); heartbeat(id); } }
-    accrueInterest();
+    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) migrateV31(); if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else migrateV31();
+    accrueInterest(); driveCheck();
     render();
   }
 }
@@ -2683,12 +2696,13 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
   const id = realMe(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-  if (await Sync.pull()) { if (!isParent(id)) applyAuto(id); }
-  accrueInterest();
+  if (await Sync.pull()) { migrateV31(); if (!isParent(id)) applyAuto(id); }
+  accrueInterest(); driveCheck();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+if (window.OrtizDrive) try { OrtizDrive.init({ app: 'Stitch', prefix: 'stitch', getData: () => ({ records: Object.fromEntries(Object.entries(DB.records).filter(([, r]) => r.type !== 'passcode')) }), toast, allowed: driveAllowed, onChange: () => { if (VIEW === 'settings') render(); } }); } catch (e) { /* Drive is optional */ }
 boot();
 </script>
 </body>

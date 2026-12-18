@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.goto(URL); await p.waitForTimeout(400);
   await p.click('.modal-box button:has-text("Chris")'); await p.waitForTimeout(300);
   await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove()); PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(300);
-  const u = await p.evaluate(() => { const L = listFor('sedona', AZ.today()); const f = t => { const r = L.find(x => x.title === t); return r ? urgency(r) : 'missing'; }; return { dogs: f('Feed the dogs breakfast'), bed: f('Make your bed'), hw: f('Homework complete') }; });
+  const u = await p.evaluate(() => { const L = listFor('sedona', AZ.today()); const f = t => { const r = L.find(x => x.title === t); return r ? urgency(r) : 'missing'; }; return { dogs: f('Feed the dogs breakfast'), bed: f('Bed crisp 🧑‍🍳'), hw: f('Homework complete') }; });
   ok(u.dogs === 'late', 'a task past its by-time is late (' + u.dogs + ')');
   ok(u.bed === 'late', 'a morning task after 9 AM is late (' + u.bed + ')');
   ok(u.hw === 'soon', 'an after-school task at 5:47 PM is due soon (' + u.hw + ')');

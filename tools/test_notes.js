@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('.modal-box button:has-text("Chris")'); await p.waitForTimeout(300);
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
   // Sedona made her bed; Dad gives partial credit with a note
-  const id = await p.evaluate(() => { const r = listFor('sedona', AZ.today()).find(x => x.title === 'Make your bed'); patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: Date.now(), earned: r.merit })); return r.id; });
+  const id = await p.evaluate(() => { const r = listFor('sedona', AZ.today()).find(x => x.title === 'Bed crisp 🧑‍🍳'); patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: Date.now(), earned: r.merit })); return r.id; });
   await p.evaluate(() => { PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(200);
   await p.evaluate(id => partialSheet(get(id)), id); await p.waitForTimeout(150);
   await p.fill('.modal-box input.f', 'Pillows still on the floor'); await p.click('.modal-box .btn.big'); await p.waitForTimeout(150);
@@ -41,7 +41,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('.notecard button:has-text("Yay")'); await p.waitForTimeout(150);
   ok(await p.locator('.notecard').count() === 0, 'once');
   // Not quite + Got it + Mark as read
-  const id2 = await p.evaluate(() => { const r = listFor('sedona', AZ.today()).find(x => x.title !== 'Make your bed' && !x.auto && x.kind !== 'weekly'); patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: Date.now(), earned: r.merit })); return r.id; });
+  const id2 = await p.evaluate(() => { const r = listFor('sedona', AZ.today()).find(x => x.title !== 'Bed crisp 🧑‍🍳' && !x.auto && x.kind !== 'weekly'); patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: Date.now(), earned: r.merit })); return r.id; });
   await p.evaluate(() => { Local.set('me', 'kat'); PARENT_UNLOCKED = true; go('check'); }); await p.waitForTimeout(150);
   await p.evaluate(id => notQuite(get(id)), id2); await p.fill('.modal-box input.f', 'Toothpaste cap off'); await p.click('.modal-box .btn.big'); await p.waitForTimeout(150);
   await p.evaluate(() => { Local.set('me', 'sedona'); PARENT_UNLOCKED = false; go('today'); }); await p.waitForTimeout(150);

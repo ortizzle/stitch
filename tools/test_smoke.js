@@ -16,7 +16,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_pack'); return r.earned === 1; }), 'Howler Pack is worth 1');
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_jar'); return r && isDone(r) && r.earned === 5 && !JSON.stringify(DB.records).includes('secret'); }), 'Wonder Jar ticks itself for 5 and its words never reach Stitch');
   // tap a routine row → done, persists, undo works
-  const row = p.locator('.item:has-text("Make your bed")');
+  const row = p.locator('.item:has-text("Bed crisp 🧑‍🍳")');
   if (await row.count()) { await row.first().click(); await p.waitForTimeout(150);
     ok(await p.locator('.modal-box button:has-text("Done · ")').count() === 1 && await p.locator('.modal-box button:has-text("Ask to skip")').count() === 1, 'tapping a task in the list offers Done and Ask to skip');
     await p.click('.modal-box button:has-text("Done · ")'); }
@@ -182,8 +182,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => go('family')); await p.waitForTimeout(100);
   ok(await p.evaluate(() => [...document.querySelectorAll('.famtile')].some(t => /River/.test(t.textContent) && getComputedStyle(t).borderTopColor === 'rgb(212, 74, 138)')), 'River\'s family tile wears her Color');
   // partial credit: Good / Partly / Not quite in Tonight's check
-  await p.evaluate(() => { put({ id: 'qbed1', type: 'inst', kind: 'extra', kid: 'sedona', title: 'Make your bed', merit: 6, pay: 'merit', date: AZ.today(), status: 'done', finishedAt: Date.now(), earned: 6 }); go('check'); }); await p.waitForTimeout(150);
-  await p.click('.item:has-text("Make your bed") button:has-text("Partly")'); await p.waitForTimeout(100);
+  await p.evaluate(() => { put({ id: 'qbed1', type: 'inst', kind: 'extra', kid: 'sedona', title: 'Bed crisp 🧑‍🍳', merit: 6, pay: 'merit', date: AZ.today(), status: 'done', finishedAt: Date.now(), earned: 6 }); go('check'); }); await p.waitForTimeout(150);
+  await p.click('.item:has-text("Bed crisp 🧑‍🍳") button:has-text("Partly")'); await p.waitForTimeout(100);
   await p.fill('.modal-box input.f', 'Pillows on the floor'); await p.click('.modal-box button:has-text("Give")'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => { const r = get('qbed1'); return r.quality === 'partial' && r.earned === 3 && r.fullAmt === 6 && r.verified && r.partialWhy === 'Pillows on the floor'; }), 'Partly gives half (3 of 6), keeps the full amount and the reason');
   ok(await p.evaluate(() => { rate(get('qbed1'), 'good'); const r = get('qbed1'); return r.earned === 6 && r.quality === 'good' && r.fullAmt == null; }), 'changing it to Good restores the full amount');
@@ -245,7 +245,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => { const real = AZ.today; let d = real.call(AZ); while (AZ.weekday(d) !== 0) d = AZ.addDays(d, 1); AZ.today = () => d; Local.set('me', 'river'); PARENT_UNLOCKED = false; go('today'); const has = !!document.querySelector('button.btn') && [...document.querySelectorAll('.card b')].some(b => /Your week/.test(b.textContent)); AZ.today = real; go('today'); return has; }), 'on Sunday her Today starts with Your week');
   // Tonight shows the whole day: done (checked or not), still to do, and whether her phone is syncing
   await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_teeth_pm'); if (r && !isDone(r)) put(Object.assign({}, stripVirtual(r), { status: 'verified', verified: true, finishedAt: Date.now(), earned: 5 })); go('check'); }); await p.waitForTimeout(150);
-  ok(await p.evaluate(() => { const sec = [...document.querySelectorAll('.list')].find(l => /Brush your teeth before bed/.test(l.textContent) && /checked/.test(l.textContent)); return !!sec; }), 'a done-and-checked task still shows in Tonight');
+  ok(await p.evaluate(() => { const sec = [...document.querySelectorAll('.list')].find(l => /Teeth sparkling before bed ✨/.test(l.textContent) && /checked/.test(l.textContent)); return !!sec; }), 'a done-and-checked task still shows in Tonight');
   ok(await p.locator('text=Still to do').count() >= 1, 'Tonight lists what each girl still has to do');
   ok(await p.locator('text=No word from River’s phone yet').count() === 1, 'with no heartbeat, Tonight says her phone hasn\'t synced');
   await p.evaluate(() => { put({ id: 'phone_river', type: 'phone', kid: 'river', at: Date.now(), v: APP_VERSION }); render(); }); await p.waitForTimeout(100);
