@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     ['task_floss', 'task_mouthwash', 'seeded_v31'].forEach(id => delete DB.records[id]);
     migrateV31(); migrateV31();
     return { bed: get('task_bed').title, am: get('task_teeth_am').title, pm: get('task_teeth_pm').title, floss: get('task_floss'), mw: get('task_mouthwash') }; });
-  ok(r.bed === 'Bed crisp 🧑‍🍳' && r.pm === 'Teeth sparkling before bed ✨', 'old names become the fun ones');
+  ok(r.bed === 'Bed crisp 👌' && r.pm === 'Teeth sparkling before bed ✨', 'old names become the fun ones');
   ok(r.am === 'Brush teeth please', 'a name a parent changed is left alone');
   ok(r.floss && r.floss.merit === 5 && r.mw && r.mw.merit === 5 && r.floss.kids.length === 2 && r.floss.slot === 'evening', 'Floss and Mouthwash swish, +5 each, both girls, evening');
   ok(await p.evaluate(() => listFor('river', AZ.today()).some(x => x.title === 'Floss 🧵')), 'they’re on her list');

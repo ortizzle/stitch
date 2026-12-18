@@ -162,6 +162,10 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .mtot{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:6px 10px;align-items:baseline}
 .mtot .h{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .mtot .v{font-family:var(--head);font-size:20px;font-weight:700;color:var(--merit)}
+.card.fold{gap:10px}
+.foldhead{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;padding:0;min-height:44px;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.foldhead .ft{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.foldhead .chev{font-size:20px;color:var(--muted)}
 .dtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .dtile{background:var(--card);border-radius:14px;padding:10px 12px}
 .dtile .k{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -288,7 +292,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v31 · tokens, side quests, a real statement';
+const APP_VERSION = 'v32 · restore, a tidy Settings';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -510,7 +514,7 @@ function themeOf(pid) { const p = get('profile_' + pid); return (p && p.theme) |
 const WEEKDAYS = [1, 2, 3, 4, 5], EVERY = [0, 1, 2, 3, 4, 5, 6], WEEKEND = [6, 0];
 const SEED_TASKS = [
   { id: 'teeth_am', title: 'Teeth sparkling ✨', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
-  { id: 'bed', title: 'Bed crisp 🧑‍🍳', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
+  { id: 'bed', title: 'Bed crisp 👌', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
   { id: 'hair', title: 'Neat hair', kids: ['sedona', 'river'], days: EVERY, slot: 'morning', merit: 5, cat: 'hygiene' },
   { id: 'dogs_am', title: 'Feed the dogs breakfast', kids: ['sedona'], days: EVERY, slot: 'morning', merit: 5, by: '08:00', cat: 'pets' },
   { id: 'homework', title: 'Homework complete', kids: ['sedona', 'river'], days: WEEKDAYS, slot: 'afterschool', merit: 15, cat: 'school', signoff: true, how: 'Check Schoology for anything due tomorrow · finish every assignment · put it in your bag. Your tutor or Mom or Dad signs it off.' },
@@ -546,12 +550,17 @@ const QUICK = [   // quick picks on the parent's Send sheet
 ];
 function driveAllowed() { return !PREVIEW && !PEEK && isParent(realMe()); }   // a dated copy in Google Drive, from a parent's phone only (Chris, Dec 18, 2026)
 function driveCheck() { if (window.OrtizDrive && driveAllowed()) try { OrtizDrive.check(); } catch (e) { /* optional */ } }
-const V31_NAMES = { bed: ['Make your bed', 'Bed crisp 🧑‍🍳'], teeth_am: ['Brush your teeth', 'Teeth sparkling ✨'], teeth_pm: ['Brush your teeth before bed', 'Teeth sparkling before bed ✨'] };
+const V31_NAMES = { bed: ['Make your bed', 'Bed crisp 👌'], teeth_am: ['Brush your teeth', 'Teeth sparkling ✨'], teeth_pm: ['Brush your teeth before bed', 'Teeth sparkling before bed ✨'] };
 function migrateV31() {   // fun names (Chris, Dec 18, 2026, like his "hair snatched"), flossing and mouthwash +5 each. Only after a good pull, so a newer edit in the Gist is seen first; a name a parent changed is left alone.
   if (!get('seeded') || get('seeded_v31')) return;
   Object.entries(V31_NAMES).forEach(([id, [was, now]]) => { const t = get('task_' + id); if (t && t.title === was) put(Object.assign({}, t, { title: now })); });
   ['floss', 'mouthwash'].forEach(id => { if (!DB.records['task_' + id]) put(Object.assign({ type: 'task' }, SEED_TASKS.find(t => t.id === id), { id: 'task_' + id, active: true })); });
   put({ id: 'seeded_v31', type: 'flag', at: Date.now() });
+}
+function migrateV32() {   // the chef emoji was the wrong one (Chris: the 👌 that means delicious)
+  if (!get('seeded') || get('seeded_v32')) return;
+  const t = get('task_bed'); if (t && t.title === 'Bed crisp 🧑‍🍳') put(Object.assign({}, t, { title: 'Bed crisp 👌' }));
+  put({ id: 'seeded_v32', type: 'flag', at: Date.now() });
 }
 function seedLibrary() {
   // v28 (Chris, Dec 18, 2026): trash (Sedona, Tue night) and recycling (River, Thu night) for families already set up. Stamped old so an edit always wins.
@@ -564,7 +573,7 @@ function seedLibrary() {
   // Stamped "now", a phone that starts empty (joining, or storage that can't keep anything) re-seeded before it had pulled, and its
   // fresh defaults overwrote every parent's routine edits in the family Gist (Chris, Dec 17, 2026: "the hair routine … reverts").
   SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) DB.records['task_' + t.id] = Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true, updatedAt: 1 }); });
-  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28', 'seeded_v31'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
+  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28', 'seeded_v31', 'seeded_v32'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
   changed();
 }
 function tasks() { return all('task').filter(t => t.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)); }
@@ -2551,25 +2560,58 @@ function reportCard(kid, wk, end) {
 PARENT_VIEWS.settings = function (app) {
   app.appendChild(h('h1', { style: 'margin-bottom:12px', text: 'Settings' }));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
-  col.appendChild(themeCard(me()));
+  col.appendChild(foldCard('theme', 'Your theme', (THEMES.find(t => t.id === themeOf(me())) || {}).name || '', themeCard(me())));
   // who is this phone
-  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Whose phone is this?' }), h('div', { class: 'chips' }, PEOPLE.map(p => h('button', { class: 'chip' + (me() === p.id ? ' on' : ''), onclick: () => { Local.set('me', p.id); PARENT_UNLOCKED = false; go(p.role === 'parent' ? 'family' : 'today'); } }, p.name)))));
+  col.appendChild(foldCard('phone', 'Whose phone is this?', person(me()).name, h('div', { class: 'card stack' }, h('b', { text: 'Whose phone is this?' }), h('div', { class: 'chips' }, PEOPLE.map(p => h('button', { class: 'chip' + (me() === p.id ? ' on' : ''), onclick: () => { Local.set('me', p.id); PARENT_UNLOCKED = false; go(p.role === 'parent' ? 'family' : 'today'); } }, p.name))))));
   // rates
   const st = settings();
-  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Rates' }),
+  col.appendChild(foldCard('rates', 'Rates', st.meritPerDollar + ' tokens = $1 · ' + st.meritPer30 + ' = ' + blockMin() + ' min of screen', h('div', { class: 'card stack' }, h('b', { text: 'Rates' }),
     rateRow('Tokens for $1', 'meritPerDollar', st), rateRow('Tokens for one screen block', 'meritPer30', st), rateRow('Screen block (min)', 'screenBlock', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Savings interest (% each Sunday)', 'interestPct', st), rateRow('Interest only on the first $ (0 = no cap)', 'interestCapDollars', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
     h('label', { class: 'f' }, 'Tutor’s name (kept in your private family data)', h('input', { class: 'f', value: st.tutorName || '', placeholder: 'First name', onchange: e => { const cur = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { tutorName: e.target.value.trim() }) })); toast('Saved'); } })),
-    h('div', { class: 'small muted', text: 'Cash isn’t capped. Rates apply from now on.' })));
-  if (window.OrtizDrive && driveAllowed()) { const dv = h('div', { class: 'card stack' }, h('b', { text: 'Back up to Google Drive' }), h('div', { class: 'small muted', text: 'A dated copy of the family’s Stitch data in your Drive (Ortiz App Backups › Stitch), saved whenever something changed. A copy you keep, apart from the family sync.' })); try { dv.appendChild(OrtizDrive.settingsBlock({ buttonClass: 'btn ghost', hintClass: 'small muted' })); } catch (e) { /* drive unavailable */ } col.appendChild(dv); }
+    h('div', { class: 'small muted', text: 'Cash isn’t capped. Rates apply from now on.' }))));
+  if (window.OrtizDrive && driveAllowed()) { const dv = h('div', { class: 'card stack' }, h('b', { text: 'Back up to Google Drive' }), h('div', { class: 'small muted', text: 'A dated copy of the family’s Stitch data in your Drive (Ortiz App Backups › Stitch), saved whenever something changed. A copy you keep, apart from the family sync.' })); try { dv.appendChild(OrtizDrive.settingsBlock({ buttonClass: 'btn ghost', hintClass: 'small muted' })); } catch (e) { /* drive unavailable */ } dv.appendChild(restoreButton()); col.appendChild(foldCard('drive', 'Back up to Google Drive', driveSummary(), dv)); }
   // sync
-  col.appendChild(syncCard());
+  col.appendChild(foldCard('sync', 'Family sync', Sync.on() ? (Store.get('last_sync_ok') ? 'last good sync ' + AZ.clock(Store.get('last_sync_ok')) : 'on') : 'off on this phone', syncCard()));
   // passcode
-  col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Parent passcode' }), h('div', { class: 'small muted', text: passHash() ? 'Set. It reaches every phone through family sync, so the girls’ phones are locked too.' : 'Not set yet. Set it here once: it travels to every phone through family sync.' }), h('button', { class: 'btn ghost', onclick: setPasscode }, passHash() ? 'Change passcode' : 'Set a passcode')));
+  col.appendChild(foldCard('pass', 'Parent passcode', passHash() ? 'set' : 'not set', h('div', { class: 'card stack' }, h('b', { text: 'Parent passcode' }), h('div', { class: 'small muted', text: passHash() ? 'Set. It reaches every phone through family sync, so the girls’ phones are locked too.' : 'Not set yet. Set it here once: it travels to every phone through family sync.' }), h('button', { class: 'btn ghost', onclick: setPasscode }, passHash() ? 'Change passcode' : 'Set a passcode'))));
   if (!isParent(me())) col.appendChild(h('button', { class: 'btn ghost big', onclick: () => { PARENT_UNLOCKED = false; go('today'); } }, 'Back to ' + person(me()).name + '’s view'));
   col.appendChild(h('button', { class: 'btn ghost big', onclick: enterPreview }, 'Preview with sample data'));
-  col.appendChild(freshCard());
+  col.appendChild(foldCard('fresh', locked() ? 'Activity is locked' : 'Start fresh', locked() ? 'can’t be cleared' : 'erase activity, or make it permanent', freshCard()));
   col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: 'Stitch ' + APP_VERSION }));
 };
+// Settings fold (Chris, Dec 18, 2026: "compact the settings page"): each card is one line until opened; what's open is remembered on this phone
+function setOpen() { try { return JSON.parse(Local.get('set_open', '[]') || '[]'); } catch (e) { return []; } }
+function foldCard(key, title, summary, card) {
+  const open = setOpen().includes(key), first = card.firstChild;
+  if (first && first.tagName === 'B') first.remove();
+  const head = h('button', { class: 'foldhead', 'aria-expanded': open ? 'true' : 'false', onclick: () => { const o = setOpen().filter(x => x !== key); if (!open) o.push(key); Local.set('set_open', JSON.stringify(o)); render(); } },
+    h('span', { class: 'ft' }, h('b', { text: title }), summary ? h('span', { class: 'small muted', text: summary }) : null), h('span', { class: 'chev', 'aria-hidden': 'true', text: open ? '▾' : '›' }));
+  card.insertBefore(head, card.firstChild);
+  if (!open) [...card.children].forEach(c => { if (c !== head) c.remove(); });
+  card.classList.add('fold');
+  return card;
+}
+function driveSummary() { try { return OrtizDrive.enabled() ? OrtizDrive.status().replace(/\.$/, '') : 'off · tap to turn on'; } catch (e) { return ''; } }
+// Restore from a Drive copy (Chris, Dec 18, 2026). Pick the file (Android's file picker shows Google Drive). It only brings back records
+// this phone no longer has or that were deleted since the copy; anything here that's newer stays. Then it syncs like any change.
+function restorePlan(data) {
+  const recs = data && data.records && typeof data.records === 'object' ? data.records : null; if (!recs) return null;
+  const back = Object.values(recs).filter(r => r && r.id && r.type && !r.deleted && r.type !== 'passcode' && (!DB.records[r.id] || DB.records[r.id].deleted));
+  return { total: Object.keys(recs).length, back };
+}
+function restoreButton() {
+  const inp = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none', onchange: async () => {
+    const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
+    let data = null; try { data = JSON.parse(await f.text()); } catch (e) { /* not JSON */ }
+    const plan = restorePlan(data); if (!plan) { toast('That isn’t a Stitch backup'); return; }
+    const n = plan.back.length, kinds = {}; plan.back.forEach(r => { kinds[r.type] = (kinds[r.type] || 0) + 1; });
+    if (!n) { sheet('Restore', b => b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Everything in ' + f.name + ' is already here. Nothing to bring back.' }))); return; }
+    confirmSheet('Restore from ' + f.name + '?', 'It brings back ' + plural(n, 'record') + ' this phone doesn’t have or that were deleted since then (' + Object.entries(kinds).map(([k, c]) => c + ' ' + (k === 'inst' ? 'tasks' : k)).join(', ') + '). Anything newer here stays as it is, and the family sync gets it too.', 'Bring them back', () => {
+      plan.back.forEach(r => { const x = Object.assign({}, r); delete x.deleted; put(x); }); render(); toast('Brought back ' + plural(n, 'record'));
+    });
+  } });
+  return h('div', { class: 'stack', style: 'gap:6px' }, inp, h('button', { class: 'btn ghost', onclick: () => inp.click() }, '⤴ Restore from a backup'), h('div', { class: 'small muted', text: 'Pick a stitch-….json file from Drive. It only brings back what’s missing or was deleted; nothing newer is overwritten.' }));
+}
 function rateRow(label, key, st) {
   return h('div', { class: 'between' }, h('span', { class: 'small', text: label }), h('input', { class: 'f', type: 'number', inputmode: 'numeric', style: 'width:96px', value: st[key], onchange: e => { const v = parseInt(e.target.value, 10); if (!(v >= 0)) return; const cur = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { [key]: v }) })); toast('Saved'); } }));
 }
@@ -2684,7 +2726,7 @@ async function boot() {
   if (!PREVIEW) {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) migrateV31(); if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else migrateV31();
+    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); }
     accrueInterest(); driveCheck();
     render();
   }
@@ -2696,7 +2738,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
   const id = realMe(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-  if (await Sync.pull()) { migrateV31(); if (!isParent(id)) applyAuto(id); }
+  if (await Sync.pull()) { migrateV31(); migrateV32(); if (!isParent(id)) applyAuto(id); }
   accrueInterest(); driveCheck();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();

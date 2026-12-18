@@ -16,7 +16,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_pack'); return r.earned === 1; }), 'Howler Pack is worth 1');
   ok(await p.evaluate(() => { const r = listFor('river', AZ.today()).find(x => x.taskId === 'task_jar'); return r && isDone(r) && r.earned === 5 && !JSON.stringify(DB.records).includes('secret'); }), 'Wonder Jar ticks itself for 5 and its words never reach Stitch');
   // tap a routine row → done, persists, undo works
-  const row = p.locator('.item:has-text("Bed crisp 🧑‍🍳")');
+  const row = p.locator('.item:has-text("Bed crisp 👌")');
   if (await row.count()) { await row.first().click(); await p.waitForTimeout(150);
     ok(await p.locator('.modal-box button:has-text("Done · ")').count() === 1 && await p.locator('.modal-box button:has-text("Ask to skip")').count() === 1, 'tapping a task in the list offers Done and Ask to skip');
     await p.click('.modal-box button:has-text("Done · ")'); }
@@ -182,8 +182,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.evaluate(() => go('family')); await p.waitForTimeout(100);
   ok(await p.evaluate(() => [...document.querySelectorAll('.famtile')].some(t => /River/.test(t.textContent) && getComputedStyle(t).borderTopColor === 'rgb(212, 74, 138)')), 'River\'s family tile wears her Color');
   // partial credit: Good / Partly / Not quite in Tonight's check
-  await p.evaluate(() => { put({ id: 'qbed1', type: 'inst', kind: 'extra', kid: 'sedona', title: 'Bed crisp 🧑‍🍳', merit: 6, pay: 'merit', date: AZ.today(), status: 'done', finishedAt: Date.now(), earned: 6 }); go('check'); }); await p.waitForTimeout(150);
-  await p.click('.item:has-text("Bed crisp 🧑‍🍳") button:has-text("Partly")'); await p.waitForTimeout(100);
+  await p.evaluate(() => { put({ id: 'qbed1', type: 'inst', kind: 'extra', kid: 'sedona', title: 'Bed crisp 👌', merit: 6, pay: 'merit', date: AZ.today(), status: 'done', finishedAt: Date.now(), earned: 6 }); go('check'); }); await p.waitForTimeout(150);
+  await p.click('.item:has-text("Bed crisp 👌") button:has-text("Partly")'); await p.waitForTimeout(100);
   await p.fill('.modal-box input.f', 'Pillows on the floor'); await p.click('.modal-box button:has-text("Give")'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => { const r = get('qbed1'); return r.quality === 'partial' && r.earned === 3 && r.fullAmt === 6 && r.verified && r.partialWhy === 'Pillows on the floor'; }), 'Partly gives half (3 of 6), keeps the full amount and the reason');
   ok(await p.evaluate(() => { rate(get('qbed1'), 'good'); const r = get('qbed1'); return r.earned === 6 && r.quality === 'good' && r.fullAmt == null; }), 'changing it to Good restores the full amount');
@@ -210,7 +210,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   }
   await p.evaluate(() => put({ id: 'profile_sedona', type: 'profile', theme: 'clean', house: colorName('sedona') }));
   // locking activity: Clear all activity goes away for good
-  await p.evaluate(() => { Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('settings'); }); await p.waitForTimeout(150);
+  await p.evaluate(() => { Local.set('me', 'chris'); Local.set('set_open', '[]'); PARENT_UNLOCKED = true; go('settings'); }); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => document.querySelectorAll('.card.fold .foldhead[aria-expanded="false"]').length >= 5 && !document.querySelector('#app').textContent.includes('Tokens for $1')), 'Settings starts folded: one line per card (v32)');
+  ok(/50 tokens = \$1/.test(await p.locator('.foldhead:has-text("Rates")').innerText()), 'folded Rates still says the rate');
+  await p.click('.foldhead:has-text("Start fresh")'); await p.waitForTimeout(100);
   ok(await p.locator('button:has-text("Clear all activity")').count() === 1, 'before the lock, Clear all activity is offered');
   await p.click('button:has-text("lock it")'); await p.click('.modal-box button:has-text("Lock it")'); await p.waitForTimeout(150);
   ok(await p.locator('button:has-text("Clear all activity")').count() === 0 && await p.locator('text=Activity is locked').count() >= 1, 'after the lock, Clear all activity is gone and Settings says it is locked');
