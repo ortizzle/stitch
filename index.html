@@ -154,6 +154,8 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .grow .gh{flex:1;text-align:center;font-size:11px;color:var(--muted);min-width:0}
 .grow .gc{flex:1;min-width:0;height:44px;border:0;border-radius:6px;font:inherit;font-size:10.5px;font-weight:700;padding:0;cursor:pointer}
 .grow .gc:disabled{cursor:default}
+.grow .gc.gp{background:var(--bg);color:var(--ink);font-size:11.5px;font-weight:800}
+.grow .gh.gp{font-weight:800}
 .libgrp{display:flex;width:100%;align-items:center;gap:8px;background:none;border:0;border-top:1px solid var(--line);padding:0 14px;min-height:48px;font:inherit;color:inherit;cursor:pointer;text-align:left}
 .libgrp:first-child{border-top:0}
 .libgrp span:first-child{font-weight:800;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
@@ -166,6 +168,13 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .foldhead{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;padding:0;min-height:44px;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .foldhead .ft{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 .foldhead .chev{font-size:20px;color:var(--muted)}
+.dtab{display:grid;gap:4px 8px;align-items:center}
+.dtab .dh{font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);text-align:right}
+.dtab .dh:first-child{text-align:left}
+.dtab .dn{font-size:14px;white-space:nowrap}
+.dtab .dc{text-align:right;font-size:15px;font-weight:600}
+.dc.link{background:none;border:0;font:inherit;color:inherit;cursor:pointer;min-height:40px;padding:0 2px;text-decoration:underline dotted;text-underline-offset:3px;text-align:right}
+.dc.big{font-family:var(--head);font-size:19px;font-weight:700;color:var(--merit)}
 .dtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .dtile{background:var(--card);border-radius:14px;padding:10px 12px}
 .dtile .k{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -292,7 +301,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v34 · earlier notes come back';
+const APP_VERSION = 'v35 · tables and drill-downs';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -612,7 +621,7 @@ function winLine(r) {
   const st = winState(r), nextMorning = AZ.dateKey(AZ.now()) !== r.date;
   if (st === 'before') return 'Tonight · out after ' + AZ.hm12(r.win.after) + ' · +' + r.merit;
   if (st === 'open') return nextMorning ? 'Before ' + AZ.hm12(r.win.until) + ' this morning!' : 'Out after ' + AZ.hm12(r.win.after) + ' · or before ' + AZ.hm12(r.win.until) + ' tomorrow';
-  return 'The window closed at ' + AZ.hm12(r.win.until) + '. Took it out? Tell Mom or Dad';
+  return 'Did you take it out? Tap to say';
 }
 function forKid(r, kid) { return r.kid === kid; }   // an Extra offered to both has no kid until one of them takes it
 function isDone(r) { return r.status === 'done' || r.status === 'verified'; }
@@ -934,6 +943,14 @@ function schoolCard(kid) {
   card.appendChild(row);
   return card;
 }
+function winAskSheet(r, kid) {   // after 7 AM: just yes or no (Chris, Dec 18, 2026)
+  const what = /recycl/i.test(r.title) ? 'the recycling' : /trash/i.test(r.title) ? 'the trash' : r.title.toLowerCase();
+  sheet(r.title, (b, close) => {
+    b.appendChild(h('p', { style: 'margin:0;font-weight:600', text: 'Did you take out ' + what + ' last night or this morning?' }));
+    b.appendChild(h('button', { class: 'btn big good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', claimed: true, finishedAt: Date.now(), earned: r.merit })); close(); render(); toast('Thanks! Mom or Dad will check it off.'); } }, 'Yes, I did'));
+    b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { status: 'missed', missedBy: kid, missedAt: Date.now() })); close(); render(); toast('Okay. Next time!'); } }, 'No, I didn’t'));
+  });
+}
 function claimSheet(r, kid) {
   sheet(r.title, (b, close) => {
     const m = h('input', { class: 'f', type: 'number', inputmode: 'numeric', placeholder: String(r.target || 20) });
@@ -1170,7 +1187,7 @@ function itemRow(r, kid) {
   return row;
 }
 function tapItem(r, kid) {
-  if (r.win && !isDone(r) && winState(r) === 'closed') { claimSheet(r, kid); return; }
+  if (r.win && !isDone(r) && winState(r) === 'closed') { winAskSheet(r, kid); return; }
   if (r.auto && !isDone(r)) { expectSheet(r, kid); return; }   // open the app, or say she did it another way (Chris, Dec 17, 2026)
   if (isDone(r)) { if (r.auto_done || r.verified) return; sheet(r.title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Marked done at ' + AZ.clock(r.finishedAt) + '.' })); b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { undoTask(r); close(); render(); } }, 'Not done yet · undo')); }); return; }
   if ((r.steps && r.steps.length) || r.est || (r.photo && !r.fb) || r.status === 'started') { go('task', { id: r.id }); return; }
@@ -2238,7 +2255,7 @@ function dashRange(per, back) {
   const a = AZ.addDays(AZ.weekKey(today), -7 * (back || 0)); return { from: a, to: AZ.addDays(a, 6), label: 'week of ' + AZ.pretty(a).replace(/^\w+, /, '') };
 }
 function daysIn(a, b) { const out = []; for (let d = a; d <= b; d = AZ.addDays(d, 1)) out.push(d); return out; }
-function dashWho() { return CTX.who || Local.get('dash_who') || KIDS[0].id; }
+function dashWho() { return CTX.who || Local.get('dash_who2') || 'both'; }   // Both by default (Chris, Dec 18, 2026)
 function slotGrid(kid, days) {   // per part of the day, per day: n done of n (routines that weren't excused)
   const today = AZ.today(), rows = SLOTS.map(sl => ({ sl, cells: [] }));
   days.forEach(d => { const L = d > today ? [] : listFor(kid, d).filter(r => r.kind !== 'weekly' && !gone(r) && !excused(r) && !r.winNext && (r.date === d));
@@ -2284,7 +2301,9 @@ function gridCard(kid, st, per) {   // Done, day by day: green all, light some, 
   const card = h('div', { class: 'card stack', style: 'gap:6px' }, h('b', { class: 'small', text: week ? 'Done, day by day' : 'Done, week by week' }));
   if (!st.grid.length) { card.appendChild(h('div', { class: 'small muted', text: 'No routines in this stretch.' })); return card; }
   const cols = week ? st.days.map(d => ({ label: 'MTWTFSS'[AZ.weekday(d) === 0 ? 6 : AZ.weekday(d) - 1], days: [d] })) : (() => { const out = []; st.days.forEach(d => { const wk = AZ.weekKey(d); let c = out.find(x => x.wk === wk); if (!c) out.push(c = { wk, label: AZ.pretty(wk).replace(/^\w+, /, '').replace(/^\w+ /, ''), days: [] }); c.days.push(d); }); return out; })();
-  card.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gl' }), ...cols.map(c => h('span', { class: 'gh', text: c.label }))));
+  card.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gl' }), ...cols.map(c => h('span', { class: 'gh', text: c.label })), h('span', { class: 'gh gp', text: week ? 'Week' : 'Month' })));
+  const pctBtn = (cs, title) => { const n = cs.reduce((s, x) => s + x.n, 0), dn = cs.reduce((s, x) => s + x.done, 0);   // % done, and the list behind it
+    return h('button', { class: 'gc gp', disabled: !n, 'aria-label': title + ': ' + (n ? Math.round(dn / n * 100) + '% done' : 'nothing'), onclick: () => auditSheet(person(kid).name + ' · ' + title, cs.flatMap(x => x.items).map(r => ({ rec: r, label: r.title, when: AZ.pretty(r.date) + ' · ' + statusOf(r) })), { noun: 'task' }) }, n ? Math.round(dn / n * 100) + '%' : ''); };
   st.grid.forEach(row => {
     card.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gl', text: row.sl.id === 'anytime' ? 'Anytime' : row.sl.label }), ...cols.map(c => {
       const cs = row.cells.filter(x => c.days.includes(x.d)), n = cs.reduce((s, x) => s + x.n, 0), dn = cs.reduce((s, x) => s + x.done, 0), fut = c.days.every(d => d > today);
@@ -2293,7 +2312,9 @@ function gridCard(kid, st, per) {   // Done, day by day: green all, light some, 
         onclick: () => sheet(person(kid).name + ' · ' + row.sl.label + ' · ' + (week ? AZ.pretty(c.days[0]) : 'week of ' + c.label), b => { const l = h('div', { class: 'list' }); cs.flatMap(x => x.items).forEach(r => l.appendChild(h('div', { class: 'item' }, h('span', { class: 't' }, h('b', { text: r.title }), h('span', { text: (week ? '' : AZ.pretty(r.date) + ' · ') + statusOf(r) }))))); b.appendChild(l); }) }, n ? dn + '/' + n : '');
     })));
   });
-  card.appendChild(h('div', { class: 'small muted', text: 'Green = all done · light = some · pink = none · tap a square for the list' }));
+  st.grid.forEach((row, i) => { const el = card.querySelectorAll('.grow')[i + 1]; if (el) el.appendChild(pctBtn(row.cells.filter(x => x.d <= today), row.sl.label + ', the whole ' + (week ? 'week' : 'month'))); });
+  card.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gl', style: 'font-weight:800', text: 'All' }), ...cols.map(c => pctBtn(st.grid.flatMap(r => r.cells.filter(x => c.days.includes(x.d) && x.d <= today)), (week ? AZ.dayName(c.days[0]) : 'week of ' + c.label) + ', every part of the day')), pctBtn(st.grid.flatMap(r => r.cells.filter(x => x.d <= today)), 'everything, the whole ' + (week ? 'week' : 'month'))));
+  card.appendChild(h('div', { class: 'small muted', text: 'Green = all done · light = some · pink = none · tap any square or % for the list' }));
   return card;
 }
 function worthAWord(kid, st, prev) {   // rule-based: what to praise, what to ask about (no AI; Copy for Claude is there for more)
@@ -2306,25 +2327,58 @@ function worthAWord(kid, st, prev) {   // rule-based: what to praise, what to as
   if (prev && prev.pct != null && st.pct != null && prev.pct - st.pct >= 10) ask.push('down from ' + prev.pct + '% to ' + st.pct + '% done');
   st.missTop.filter(([, c]) => c >= 2).slice(0, 2).forEach(([t, c]) => ask.push(t + ': not done ' + c + ' times'));
   st.partTop.filter(([, c]) => c >= 2).slice(0, 1).forEach(([t, c]) => ask.push(t + ': partial credit ' + c + ' times'));
+  const lists = []; st.missTop.filter(([, c]) => c >= 2).slice(0, 2).forEach(([t]) => lists.push(['Not done · ' + t, st.missed.filter(r => r.title === t)])); if (st.partial.length) lists.push(['Partial credit', st.partial]); if (st.skips.length) lists.push(['Skip requests', st.skips]);
   if (st.skips.length >= 2) ask.push('asked to skip ' + st.skips.length + ' times' + (st.skipTop[0] && st.skipTop[0][1] > 1 ? ' (' + st.skipTop[0][0] + ' ×' + st.skipTop[0][1] + ')' : ''));
   const card = h('div', { class: 'card stack word', style: 'gap:6px' }, h('div', { class: 'eyebrow', style: 'padding:0;color:var(--ac-ink)', text: 'Worth a word with ' + nm }));
   card.appendChild(h('div', { class: 'small' }, '💬 ', h('b', { text: 'Praise: ' }), praise.length ? cap(praise.slice(0, 2).join('; ')) + '.' : 'showing up. Name one thing she did well, even small.'));
   card.appendChild(h('div', { class: 'small' }, '🔎 ', h('b', { text: 'Ask about: ' }), ask.length ? cap(ask.slice(0, 2).join('; ')) + '. What got in the way?' : 'nothing stands out. Ask what felt easy this week.'));
+  if (lists.length) card.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' }, lists.map(([l, rs]) => h('button', { class: 'chip', onclick: () => auditSheet(nm + ' · ' + l, rs.map(r => ({ rec: r, label: r.title, when: AZ.pretty(r.date) + ' · ' + statusOf(r) + (r.skipWhy ? ' · “' + r.skipWhy + '”' : r.partialWhy ? ' · “' + r.partialWhy + '”' : '') })), { noun: 'task' }) }, l + ' · ' + rs.length + ' ›'))));
   return card;
 }
 function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
-function meritTotals(ids) {   // Merit earned today, this month and ever (Chris, Dec 18, 2026)
-  const today = AZ.today(), mon = today.slice(0, 8) + '01', g = h('div', { class: 'mtot' }, h('span'), h('span', { class: 'h', text: 'Today' }), h('span', { class: 'h', text: 'This month' }), h('span', { class: 'h', text: 'Ever' }));
-  ids.forEach(id => g.append(h('b', { class: 'small' }, swatch(id), person(id).name), ...[[today, today], [mon, today], ['2000-01-01', today]].map(([a, b]) => h('span', { class: 'v', text: String(earnedOn(id, a, b).merit) }))));
-  return h('div', { class: 'card stack', style: 'gap:8px' }, h('b', { text: 'Tokens earned' }), g, h('div', { class: 'small muted', text: 'Tasks, kindness and tutoring. Not counting swaps, interest or adjustments.' }));
+function meritTotals(ids) {   // tokens earned today, this month and ever (Chris, Dec 18, 2026); a Total row for both; tap any number for its lines
+  const today = AZ.today(), mon = today.slice(0, 8) + '01', R = [['Today', today], ['This month', mon], ['Ever', '2000-01-01']];
+  const row = id => [kidCell(id), ...R.map(([l, a]) => { const ks = id === 'all' ? ids : [id], v = ks.reduce((s, k) => s + earnedOn(k, a, today).merit, 0);
+    return dcell(String(v), () => auditSheet((id === 'all' ? 'Both' : person(id).name) + ' · tokens ' + l.toLowerCase(), ks.flatMap(k => earnedItems(k, a, today).map(x => ids.length > 1 ? Object.assign({}, x, { label: person(k).name + ' · ' + x.label }) : x)).sort((p, q) => q.at - p.at), { noun: 'line' }), 'big'); })];
+  return h('div', { class: 'card stack', style: 'gap:8px' }, h('b', { text: 'Tokens earned' }), dtable(['', ...R.map(x => x[0])], ids.map(row).concat(ids.length > 1 ? [row('all')] : [])),
+    h('div', { class: 'small muted', text: 'Tasks, kindness and tutoring; not swaps, interest or adjustments. Tap a number for the list.' }));
 }
+// Drill-down (Chris, Dec 18, 2026: "as many areas as possible clickable… like a business analyst who might want to audit"): every number opens the records behind it
+function earnedItems(kid, from, to) {   // the lines earnedOn adds up
+  const inR = t => { if (!t) return false; const d = AZ.dateKey(t); return d >= from && d <= (to || from); }, out = [];
+  all('inst').forEach(r => { if (r.kid !== kid || !r.earned || !counts(r) || !inR(r.finishedAt)) return; out.push({ at: r.finishedAt, label: r.title + (r.quality === 'partial' ? ' · partly' : '') + (isQuest(r) ? ' · ⚡' : ''), amt: r.earned, usd: payKind(r) === 'usd', rec: r }); });
+  all('kudos').forEach(k => { if (k.kid === kid && inR(k.at)) out.push({ at: k.at, label: 'Caught being ' + k.trait + ' · ' + person(k.by).title, amt: k.amt || 0 }); });
+  all('tutor').forEach(t => { if (t.kid === kid && t.bonus && inR(t.at)) out.push({ at: t.at, label: 'Tutoring · respect ' + t.respect + ', effort ' + t.effort, amt: t.bonus }); });
+  return out.sort((a, b) => b.at - a.at);
+}
+function auditSheet(title, items, opts) {   // items: { at, label, amt, usd, mins, rec }
+  opts = opts || {};
+  sheet(title, b => {
+    const tok = items.filter(x => !x.usd && x.amt != null && !x.mins).reduce((s, x) => s + x.amt, 0), usd = items.filter(x => x.usd).reduce((s, x) => s + x.amt, 0), mn = items.reduce((s, x) => s + (x.mins || 0), 0);
+    b.appendChild(h('div', { class: 'small', style: 'font-weight:700', text: plural(items.length, opts.noun || 'line') + (tok ? ' · ' + tok + ' tokens' : '') + (usd ? ' · ' + money(usd) : '') + (mn ? ' · ' + mins(mn) : '') }));
+    const l = h('div', { class: 'list' });
+    items.slice(0, 200).forEach(x => l.appendChild(h(x.rec ? 'button' : 'div', { class: 'item', style: x.rec ? 'width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer' : '', onclick: x.rec ? () => parentTaskSheet(x.rec) : null },
+      h('span', { class: 't' }, h('b', { text: x.label }), h('span', { text: x.when || (x.at ? AZ.pretty(AZ.dateKey(x.at)) + ' · ' + AZ.clock(x.at) : '') })),
+      x.amt != null || x.mins ? h('span', { class: 'amt' + (x.usd ? ' cash' : ''), text: x.mins ? mins(x.mins) : x.usd ? money(x.amt) : (x.amt >= 0 ? '+' : '') + x.amt }) : null)));
+    if (!items.length) l.appendChild(h('div', { class: 'item muted', text: 'Nothing here.' }));
+    b.appendChild(l);
+  });
+}
+function dcell(text, onClick, cls) { return onClick ? h('button', { class: 'dc link' + (cls ? ' ' + cls : ''), onclick: onClick }, text) : h('span', { class: 'dc' + (cls ? ' ' + cls : ''), text }); }
+function dtable(head, rows, cols) {   // a little table; cells are text or dcell(); the first column is the name
+  const g = h('div', { class: 'dtab', style: 'grid-template-columns:auto repeat(' + (cols || head.length - 1) + ',minmax(0,1fr))' });
+  head.forEach(x => g.appendChild(h('span', { class: 'dh', text: x })));
+  rows.forEach(r => r.forEach((c, i) => g.appendChild(typeof c === 'string' ? h('span', { class: i ? 'dc' : 'dn', text: c }) : c)));
+  return g;
+}
+function kidCell(id) { return id === 'all' ? h('b', { class: 'dn', text: 'Total' }) : h('b', { class: 'dn' }, swatch(id), person(id).name); }
 function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 PARENT_VIEWS.dash = function (app) {
   const who = dashWho(), per = CTX.per || 'week', back = CTX.back || 0, R = dashRange(per, back), P = dashRange(per, back + 1);
   const ids = who === 'both' ? KIDS.map(k => k.id) : [who];
   const set = ch => go('dash', Object.assign({ who, per, back }, ch));
   app.appendChild(h('div', { class: 'between', style: 'margin-bottom:10px;gap:8px;flex-wrap:wrap' }, h('h1', { text: 'Dashboard' }),
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Whose numbers' }, [...KIDS.map(k => [k.id, k.name]), ['both', 'Both']].map(([id, l]) => h('button', { class: who === id ? 'on' : '', 'aria-pressed': who === id ? 'true' : 'false', style: who === id ? 'background:' + (id === 'both' ? 'var(--ink)' : kidColor(id)) : '', onclick: () => { Local.set('dash_who', id); set({ who: id }); } }, l)))));
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Whose numbers' }, [...KIDS.map(k => [k.id, k.name]), ['both', 'Both']].map(([id, l]) => h('button', { class: who === id ? 'on' : '', 'aria-pressed': who === id ? 'true' : 'false', style: who === id ? 'background:' + (id === 'both' ? 'var(--ink)' : kidColor(id)) : '', onclick: () => { Local.set('dash_who2', id); set({ who: id }); } }, l)))));
   app.appendChild(h('div', { class: 'between', style: 'margin-bottom:12px;gap:8px' },
     h('div', { class: 'seg' }, [['week', 'Week'], ['month', 'Month']].map(([id, l]) => h('button', { class: per === id ? 'on' : '', 'aria-pressed': per === id ? 'true' : 'false', onclick: () => set({ per: id, back: 0 }) }, l))),
     h('div', { class: 'row', style: 'gap:4px' }, h('button', { class: 'btn ghost', 'aria-label': 'Earlier', style: 'width:44px;padding:0', onclick: () => set({ back: back + 1 }) }, '‹'), h('span', { class: 'small muted', style: 'min-width:96px;text-align:center', text: back ? R.label : per === 'week' ? 'this week' : 'this month' }), h('button', { class: 'btn ghost', 'aria-label': 'Later', style: 'width:44px;padding:0', disabled: !back, onclick: () => set({ back: back - 1 }) }, '›'))));
@@ -2338,17 +2392,30 @@ PARENT_VIEWS.dash = function (app) {
   const days = daysIn(R.from, R.to), pdays = daysIn(P.from, P.to);
   const series = who === 'both' ? ids.map(id => ({ name: person(id).name, color: kidColor(id), ink: 'color-mix(in srgb,' + kidColor(id) + ' 75%,#000)', v: cumMerit(id, days) }))
     : [{ name: per === 'week' ? 'this week' : 'this month', color: kidColor(who), ink: 'color-mix(in srgb,' + kidColor(who) + ' 75%,#000)', v: cumMerit(who, days) }, { name: per === 'week' ? 'last week' : 'last month', color: '#7D8395', ink: '#555B6B', dash: true, v: cumMerit(who, pdays).slice(0, days.length) }];
-  const diff = tot - was;
-  col.appendChild(h('div', { class: 'card stack', style: 'gap:6px;border-top:5px solid ' + (who === 'both' ? 'var(--edge)' : kidColor(who)) },
+  const diff = tot - was, wasOf = id => live ? earnedOn(id, P.from, AZ.addDays(P.from, upTo - 1)).merit : pv[id].merit, lab = per === 'week' ? 'last week' : 'last month';
+  const drill = (ks, a, b, t) => () => auditSheet(t, ks.flatMap(k => earnedItems(k, a, b).map(x => ks.length > 1 ? Object.assign({}, x, { label: person(k).name + ' · ' + x.label }) : x)).sort((p, q) => q.at - p.at));
+  const rTo = live ? today : R.to, pTo = live ? AZ.addDays(P.from, upTo - 1) : P.to;
+  if (who === 'both') {   // a little table, not one grand total (Chris, Dec 18, 2026)
+    const row = id => { const ks = id === 'all' ? ids : [id], now = ks.reduce((s, k) => s + st[k].merit, 0), then = ks.reduce((s, k) => s + wasOf(k), 0), d = now - then, nm = id === 'all' ? 'Both' : person(id).name;
+      return [kidCell(id), dcell(String(now), drill(ks, R.from, rTo, nm + ' · ' + (per === 'week' ? 'this week' : 'this month')), 'big'), dcell(String(then), drill(ks, P.from, pTo, nm + ' · ' + lab + (live ? ' to the same day' : ''))), h('span', { class: 'dc', style: 'font-weight:700;color:' + (d >= 0 ? 'var(--good)' : 'var(--bad)'), text: (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) })]; };
+    col.appendChild(h('div', { class: 'card stack', style: 'gap:8px' }, h('b', { text: 'Tokens ' + (back ? 'in the ' + R.label : per === 'week' ? 'this week' : 'this month') }),
+      dtable(['', back ? 'Then' : per === 'week' ? 'This week' : 'This month', cap(lab) + (live ? ' (same day)' : ''), 'Change'], ids.map(row).concat([row('all')])), meritChart(series, days)));
+  } else col.appendChild(h('div', { class: 'card stack', style: 'gap:6px;border-top:5px solid ' + (who === 'both' ? 'var(--edge)' : kidColor(who)) },
     h('div', { class: 'between' }, h('b', { text: 'Tokens ' + (back ? 'in the ' + R.label : per === 'week' ? 'this week' : 'this month') }), h('span', { class: 'small muted', text: who === 'both' ? ids.map(id => person(id).name + ' ' + st[id].merit).join(' · ') : '' })),
-    h('div', { class: 'row', style: 'align-items:baseline;gap:10px' }, h('div', { style: 'font-family:var(--head);font-size:34px;font-weight:700;color:var(--merit)', text: String(tot) }),
+    h('div', { class: 'row', style: 'align-items:baseline;gap:10px' }, h('button', { class: 'dc link', style: 'font-family:var(--head);font-size:34px;font-weight:700;color:var(--merit)', onclick: drill(ids, R.from, rTo, person(who).name + ' · ' + (per === 'week' ? 'this week' : 'this month')) }, String(tot)),
       h('div', { class: 'small', style: 'font-weight:700;color:' + (diff >= 0 ? 'var(--good)' : 'var(--bad)'), text: (diff ? (diff > 0 ? '+' : '−') + Math.abs(diff) + ' vs ' : 'same as ') + (per === 'week' ? 'last week' : 'last month') + (live ? ' by ' + (per === 'week' ? AZ.dayName(today) : 'the ' + ordinal(+today.slice(8))) : '') }), cash ? h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: '+' + money(cash) + ' cash' }) : null),
     meritChart(series, days)));
   // done grid
   ids.forEach(id => { const g = gridCard(id, st[id], per); if (who === 'both') g.insertBefore(h('div', { class: 'small', style: 'font-weight:700' }, swatch(id), person(id).name + (st[id].pct != null ? ' · ' + st[id].pct + '% done' : '')), g.firstChild.nextSibling); else if (st[id].pct != null) g.firstChild.textContent += ' · ' + st[id].pct + '% done'; col.appendChild(g); });
   // money and time
   const sum = k => ids.reduce((s, id) => s + st[id][k], 0);
-  col.appendChild(h('div', { class: 'dtiles' }, [['Paid out', money(sum('paid')), 'cash'], ['Screen', mins(sum('screen')) || '0 min', 'used'], ['Saved', money(sum('saved')), sum('interest') ? '+' + money(sum('interest')) + ' interest' : 'locked in']].map(([k, v, s]) => h('div', { class: 'dtile' }, h('div', { class: 'k', text: k }), h('div', { class: 'v', text: v }), h('div', { class: 'small muted', text: s })))));
+  const inR = t => { if (!t) return false; const d = AZ.dateKey(t); return d >= R.from && d <= R.to; };
+  const moneyItems = (ks, k) => ks.flatMap(id => k === 'paid' ? all('payout').filter(x => x.kid === id && inR(x.at)).map(x => ({ at: x.at, label: person(id).name + ' · paid by ' + person(x.by).title + ' · ' + (x.method || 'cash'), amt: x.cents, usd: true }))
+    : k === 'screen' ? all('screen').filter(x => x.kid === id && x.status === 'ok' && x.day >= R.from && x.day <= R.to).map(x => ({ when: AZ.pretty(x.day) + ' · ' + AZ.hm12(x.start), label: person(id).name + ' · screen time', mins: x.mins }))
+    : all('swap').filter(x => x.kid === id && x.to === 'save' && x.status === 'ok' && inR(x.at)).map(x => ({ at: x.at, label: person(id).name + ' · saved' + (x.goal ? ' toward ' + x.goal : ''), amt: swapOf(x).get, usd: true })).concat(all('interest').filter(x => x.kid === id && inR(x.at)).map(x => ({ at: x.at, label: person(id).name + ' · interest', amt: x.cents, usd: true })))).sort((p, q) => (q.at || 0) - (p.at || 0));
+  const mcell = (ks, k) => { const v = ks.reduce((s, id) => s + (k === 'saved' ? st[id].saved + st[id].interest : st[id][k]), 0); return dcell(k === 'screen' ? (mins(v) || '0 min') : money(v), () => auditSheet((ks.length > 1 ? 'Both' : person(ks[0]).name) + ' · ' + (k === 'paid' ? 'paid out' : k === 'screen' ? 'screen time used' : 'saved'), moneyItems(ks, k))); };
+  if (who === 'both') col.appendChild(h('div', { class: 'card stack', style: 'gap:8px' }, h('b', { text: 'Money and screen time' }), dtable(['', 'Paid out', 'Screen', 'Saved'], ids.map(id => [kidCell(id), mcell([id], 'paid'), mcell([id], 'screen'), mcell([id], 'saved')]).concat([[kidCell('all'), mcell(ids, 'paid'), mcell(ids, 'screen'), mcell(ids, 'saved')]]))));
+  else col.appendChild(h('div', { class: 'dtiles' }, [['Paid out', 'paid', 'cash'], ['Screen', 'screen', 'used'], ['Saved', 'saved', sum('interest') ? 'incl. ' + money(sum('interest')) + ' interest' : 'locked in']].map(([k, key, sub]) => h('div', { class: 'dtile' }, h('div', { class: 'k', text: k }), h('div', { class: 'v' }, mcell(ids, key)), h('div', { class: 'small muted', text: sub })))));
   ids.forEach(id => col.appendChild(worthAWord(id, st[id], pv[id])));
   col.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => copyForClaude(ids, R, st, pv) }, '📋 Copy for Claude'), h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => go('report', { back: per === 'week' ? back : 0 }) }, 'Full report ›')));
   col.appendChild(h('div', { class: 'small muted', style: 'padding:0 4px', text: 'Copy for Claude puts a plain summary on your clipboard to paste into a chat with Claude for ideas. Nothing is sent from Stitch.' }));

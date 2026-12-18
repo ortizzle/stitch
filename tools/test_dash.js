@@ -22,14 +22,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     put({ id: 'py1', type: 'payout', kid: 'sedona', cents: 500, by: 'chris', method: 'cash', at: AZ.at('2026-12-16', '18:00') });
     put({ id: 'sv1', type: 'swap', kid: 'sedona', from: 'merit', to: 'save', give: 150, get: 300, status: 'ok', at: AZ.at('2026-12-15', '18:00') });
     put({ id: 'sc1', type: 'screen', kid: 'river', day: '2026-12-19', start: '14:00', mins: 60, status: 'ok' });
-    PARENT_UNLOCKED = true; Local.set('dash_who', 'sedona'); go('dash'); return n; });
+    PARENT_UNLOCKED = true; Local.set('dash_who2', 'sedona'); go('dash'); return n; });
   await p.waitForTimeout(250);
   ok(seeded > 50, 'seeded ' + seeded + ' done tasks');
   ok(await p.locator('#nav button:has-text("Dashboard")').count() === 1 && await p.locator('#nav button.on:has-text("Dashboard")').count() === 1, 'the Report tab is now Dashboard');
   const want = await p.evaluate(() => [periodStats('sedona', '2026-12-14', '2026-12-20').merit, earnedOn('sedona', '2026-12-07', '2026-12-12').merit]);
   const t = await p.evaluate(() => document.querySelector('#app').innerText);
   ok(t.includes(String(want[0])) && new RegExp((want[0] === want[1] ? 'same as' : '[+−]' + Math.abs(want[0] - want[1]) + ' vs') + ' last week by Saturday').test(t), 'Merit this week, against last week up to the same day: ' + JSON.stringify(want));
-  { const want2 = await p.evaluate(() => [earnedOn('sedona', AZ.today(), AZ.today()).merit, earnedOn('sedona', '2026-12-01', AZ.today()).merit, earnedOn('sedona', '2000-01-01', AZ.today()).merit]); const mt = await p.locator('.mtot').innerText();
+  { const want2 = await p.evaluate(() => [earnedOn('sedona', AZ.today(), AZ.today()).merit, earnedOn('sedona', '2026-12-01', AZ.today()).merit, earnedOn('sedona', '2000-01-01', AZ.today()).merit]); const mt = await p.locator('.card:has-text("Tokens earned") .dtab').innerText();
     ok(want2.every(v => mt.includes(String(v))) && /Today/i.test(mt) && /This month/i.test(mt) && /Ever/i.test(mt), 'Tokens earned today, this month and ever: ' + JSON.stringify(want2)); }
   ok(await p.locator('svg[role=img][aria-label^="Tokens so far"] path').count() === 2, 'a line for this week and a dashed one for last week');
   ok(await p.locator('.grow .gc').count() >= 21, 'Done, day by day: a square per part of the day per day');
@@ -40,10 +40,21 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.locator('.grow .gc:not([disabled])').first().click(); await p.waitForTimeout(150);
   ok(await p.locator('.modal-box .item').count() >= 1, 'tapping a square lists those tasks');
   await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  // drill down: a number opens its lines; a % opens its tasks
+  await p.locator('.card:has-text("Tokens earned") .dc.link').nth(1).click(); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box .item').count() > 5 && /tokens/.test(await p.locator('.modal-box').innerText()), 'tapping a token total lists the lines behind it');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  ok(await p.locator('.grow .gc.gp').count() >= 5 && /\d+%/.test(await p.locator('.grow .gc.gp').last().innerText()), 'Done day by day has a Week % column and an All row');
+  await p.locator('.grow .gc.gp').last().click(); await p.waitForTimeout(150);
+  ok(await p.locator('.modal-box .item').count() > 10, 'the % opens its tasks');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  ok(await p.locator('.card.word button.chip:has-text("Not done · Study time")').count() === 1, 'Worth a word links to the tasks it means');
   // Both
   await p.click('.seg button:has-text("Both")'); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => { const t = [...document.querySelectorAll('.card')].find(c => /^Tokens this week/.test(c.innerText)); return t && /Sedona[\s\S]*River[\s\S]*Total/.test(t.innerText); }), 'Both: tokens as a table, Sedona, River and Total');
+  ok(await p.locator('.card:has-text("Money and screen time") .dtab').count() === 1, 'Both: money and screen time as a table');
   ok(await p.locator('svg[role=img][aria-label^="Tokens so far"] path').count() === 2 && /Worth a word with Sedona[\s\S]*Worth a word with River/i.test(await p.evaluate(() => document.querySelector('#app').innerText)), 'Both: a line per girl and a word for each');
-  ok(/SCREEN\s*1 h/i.test(await p.evaluate(() => document.querySelector('#app').innerText)), 'screen time used adds up across both');
+  ok(/Total[\s\S]*1 h/.test(await p.locator('.card:has-text("Money and screen time")').innerText()), 'screen time used adds up across both');
   // Month and paging
   await p.click('.seg button:has-text("Month")'); await p.waitForTimeout(150);
   ok(/Done, week by week/.test(await p.evaluate(() => document.querySelector('#app').innerText)), 'Month groups the squares by week');
@@ -58,7 +69,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.click('button:has-text("Full report")'); await p.waitForTimeout(150);
   ok(/Weekly report/.test(await p.evaluate(() => document.querySelector('#app').innerText)) && await p.locator('#nav button.on:has-text("Dashboard")').count() === 1, 'the full report is a tap away');
   ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
-  await p.evaluate(() => go('dash', { who: 'sedona' })); await p.waitForTimeout(150);
+  await p.evaluate(() => go('dash', { who: 'both' })); await p.waitForTimeout(150);
   await p.screenshot({ path: process.env.SHOT || '/tmp/dash.png', fullPage: true });
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

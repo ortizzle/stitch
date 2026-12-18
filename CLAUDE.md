@@ -217,3 +217,10 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 ## v34 (Dec 18, 2026)
 
 - **Earlier notes come back** (Chris: a partial-credit note he gave before v28 didn't show). `migrateV34()` runs once (`seeded_v34`) after a good pull: a task rated Partly, or sent back with Not quite, in the last 7 days and with no `fb` gets one (`kind` `partial` / `redo`, the words, `by` = who checked it, `at` = when it was last changed), so it shows on her Today with Reply / Got it. Tokens are untouched. Test: `tools/test_backfill.js`.
+
+## v35 (Dec 18, 2026)
+
+- **The Dashboard opens on Both** (Chris), remembered per phone in `Local` `dash_who2`. Where a sum helps, Both shows **a small table** (`dtable`, `kidCell`, `dcell`) with a row per girl and a **Total** row, not one grand total: Tokens earned (Today / This month / Ever), Tokens this week (this week / last week to the same day / change) and **Money and screen time** (Paid out / Screen / Saved, saved including interest). One girl keeps the big number and tiles.
+- **Done, day by day has %**: a **Week** (or **Month**) column with each part of the day's % done, and an **All** row with each day's % and the overall % (`pctBtn`).
+- **Drill down** (Chris: “like a business analyst who might want to audit”). Every number in those tables, the big token number, every square and % in the grid, and chips under Worth a word (“Not done · Study time · 5 ›”, Partial credit, Skip requests) open `auditSheet`: the lines behind it with date and time and a total (`earnedItems` are exactly the lines `earnedOn` adds up). A line that's a task opens `parentTaskSheet`.
+- **A missed bin night is a yes or no** (Chris: “It should just be a yes or no”). After 7 AM the row says “Did you take it out? Tap to say”; `winAskSheet` asks “Did you take out the recycling last night or this morning?” with **Yes, I did** (done, `claimed`, so a parent confirms in Tonight's check) and **No, I didn’t** (`missed`, by her).

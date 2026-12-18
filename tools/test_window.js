@@ -19,10 +19,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   t = await tr(); ok(t && t.next && t.st === 'open' && /Before 7:00 am this morning/i.test(t.line), 'Wednesday 6:30 AM: still on her list, before 7');
   ok(await p.evaluate(() => urgency(listFor('sedona', AZ.today()).find(x => x.taskId === 'task_trash')) === 'soon'), 'and due soon');
   await p.clock.setSystemTime(new Date('2026-12-23T15:00:00Z'));   // Wed 8 AM
-  t = await tr(); ok(t && t.st === 'closed' && /window closed/i.test(t.line), 'Wednesday 8 AM: the window has closed');
+  t = await tr(); ok(t && t.st === 'closed' && /Did you take it out/.test(t.line), 'Wednesday 8 AM: the window has closed, and it asks');
   await p.evaluate(() => { go('today'); }); await p.waitForTimeout(150);
   await p.locator('.item:has-text("Take out the trash")').first().click(); await p.waitForTimeout(200);
-  ok(await p.locator('.modal-box').count() === 1 && !(await p.locator('.modal-box').innerText()).includes('How many minutes'), 'tapping it asks if she took it out (no minutes box)');
+  ok(/Did you take out the trash/.test(await p.locator('.modal-box').innerText()) && await p.locator('.modal-box button:has-text("No, I didn’t")').count() === 1, 'tapping it is a plain yes or no');
   await p.locator('.modal-box .btn.big').first().click(); await p.waitForTimeout(150);
   t = await tr(); ok(t && t.done && t.claimed, 'her late tick waits for a parent to confirm');
   ok(await p.evaluate(id => !counts(DB.records[id]), t.id), 'and doesn’t count until then');
