@@ -160,11 +160,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => (get('tutor_river_' + AZ.today()) || {}).bonus === 25), 'logged session saves +25 for River');
   ok(await p.locator('button:has-text("Log tutoring · River")').count() === 0, 'River\'s button gives way to her saved report');
   await p.click('button:has-text("Log tutoring · Sedona")'); await p.click('button:has-text("No session")'); await p.waitForTimeout(100);
-  ok(await p.locator('button:has-text("Log tutoring · Sedona")').count() === 1 && !(await p.evaluate(() => get('tutor_sedona_' + AZ.today()))), 'No session closes the form without saving anything');
+  ok(await p.locator('button:has-text("Log tutoring · Sedona")').count() === 0 && (await p.evaluate(() => (get('tutor_sedona_' + AZ.today()) || {}).none)) === true && await p.locator('text=No tutoring tonight · Sedona').count() === 1, 'No session is saved and shown (v28)');
   await p.evaluate(() => { PARENT_UNLOCKED = false; Local.set('me', 'river'); go('today'); }); await p.waitForTimeout(100);
   ok(await p.locator('text=Tutoring report · +25').count() === 1, 'River sees her tutoring report on Today');
   await p.evaluate(() => { Local.set('me', 'sedona'); go('today'); }); await p.waitForTimeout(100);
-  ok(await p.locator('text=Tutoring').count() === 0, 'no tutoring card without a logged session');
+  ok(await p.locator('text=Tutoring report').count() === 0, 'no tutoring card on a no-session night');
   // v8: an old library moves the Pack from 10 to 1 and gains the Wonder Jar, once
   ok(await p.evaluate(() => { const pk = get('task_pack'); put(Object.assign({}, pk, { merit: 10 })); del('task_jar'); delete DB.records.task_jar; del('seeded_v8'); delete DB.records.seeded_v8; seedLibrary(); return get('task_pack').merit === 1 && get('task_jar').merit === 5; }), 'older library: Pack becomes 1, Wonder Jar added at 5');
   ok(await p.evaluate(() => { const pk = get('task_pack'); put(Object.assign({}, pk, { merit: 3 })); delete DB.records.seeded_v8; seedLibrary(); return get('task_pack').merit === 3; }), 'a Pack value a parent changed is left alone');

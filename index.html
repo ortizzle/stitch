@@ -79,11 +79,34 @@ textarea.f{resize:vertical}
 .next .ti{font-family:var(--head);font-size:24px;font-weight:700;line-height:1.15}
 .note{background:var(--kid-soft);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
 .note b{display:block;font-size:12px;color:var(--kid-ink)}
-.notecard{background:var(--card);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;border:2px solid var(--coin);box-shadow:0 6px 18px rgba(40,30,90,.08)}
+.notecard{background:var(--card);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;border:2px solid var(--mine,var(--coin));box-shadow:0 6px 18px rgba(40,30,90,.08)}
 .notecard .who{display:flex;gap:10px;align-items:center}
 .av{width:40px;height:40px;border-radius:50%;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;font-size:17px}
 .notecard .q{background:var(--merit-bg);border-radius:12px;padding:10px 12px;line-height:1.45;font-size:15px}
 .notecard textarea{min-height:44px}
+.hello{font-family:var(--head);font-size:28px;font-weight:700;line-height:1.1;margin:0}
+.todaypill{border:0;background:var(--merit-bg);color:var(--merit);border-radius:16px;padding:6px 12px;min-height:48px;text-align:center;font-family:inherit;cursor:pointer}
+.todaypill .l{font-size:11px;font-weight:800;letter-spacing:.05em}
+.todaypill .v{font-family:var(--head);font-size:22px;font-weight:700;line-height:1.1;display:flex;align-items:center;gap:4px;justify-content:center}
+.winb{display:flex;background:#E9F3FF;flex-direction:row;align-items:center;gap:12px;border:0}
+.winb .ic{font-size:30px;line-height:1}
+.winb .btn{background:#1a4a7a;min-height:44px}
+.trail{display:flex;align-items:flex-start}
+.trail .node{text-align:center;flex:none;width:66px}
+.trail .ring{width:36px;height:36px;margin:0 auto;border-radius:50%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:var(--muted);border:3px solid var(--edge);background:var(--card)}
+.trail .ring.all{background:var(--good);border-color:var(--good);color:#fff;font-size:16px}
+.trail .ring.part{border:0;background:conic-gradient(var(--good) 0 var(--p),#E4E6EE var(--p) 100%)}
+.trail .ring.part span{width:26px;height:26px;border-radius:50%;background:var(--card);display:flex;align-items:center;justify-content:center}
+.trail .ring.now{border-color:var(--mine);color:var(--mine-ink)}
+.trail .ring.now.part{border:0;box-shadow:0 0 0 3px var(--mine)}
+.trail .lab{font-size:11.5px;margin-top:4px;line-height:1.2}
+.trail .lab.now{font-weight:800;color:var(--mine-ink)}
+.trail .link{flex:1;height:5px;border-radius:3px;margin-top:16px;background:repeating-linear-gradient(90deg,var(--edge) 0 6px,transparent 6px 11px)}
+.trail .link.on{background:var(--good)}
+body[data-theme="clean"].kidmode{--kid:var(--mine-btn);--kid-ink:var(--mine-ink);--kid-soft:var(--mine-soft)}   /* the clean theme wears her family Color (mockup Kid A) */
+body[data-theme="clean"].kidmode .next{border-left:6px solid var(--mine)}
+body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
+.item .t .still{display:inline;color:#8A5A00;font-weight:700}
 .banner{background:#12161F;color:#fff;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:center}
 .banner .small{color:#C9CCD8}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -785,7 +808,8 @@ function render() {
   const pm = parentMode();
   document.body.classList.toggle('kidmode', !pm);
   document.body.dataset.theme = themeOf(me() || 'chris');
-  document.body.style.setProperty('--mine', kidColor(me() || 'chris'));   // her family Color, for themes that draw with it (Crayon)
+  document.body.style.setProperty('--mine', kidColor(me() || 'chris'));
+  { const c = kidColor(me() || 'chris'), st = document.body.style; st.setProperty('--mine-ink', 'color-mix(in srgb,' + c + ' 72%,#000)'); st.setProperty('--mine-btn', 'color-mix(in srgb,' + c + ' 85%,#000)'); st.setProperty('--mine-soft', 'color-mix(in srgb,' + c + ' 12%,#fff)'); }   // her Color as text and buttons: darkened so white text and small type pass   // her Color as text: darkened so small type passes on white   // her family Color, for themes that draw with it (Crayon)
   if (PEEK) app.appendChild(h('div', { class: 'peekbar', style: 'position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;margin:-4px 0 12px;padding:8px 12px;border-radius:14px;background:#12161F;color:#fff;border-left:6px solid ' + kidColor(PEEK) },
     h('span', { style: 'flex:1;font-weight:600', text: '👀 ' + person(PEEK).name + '’s screens · just looking' }), h('button', { class: 'btn', style: 'min-height:40px;background:#fff;color:#12161F', onclick: peekEnd }, 'Back to me')));
   if (PREVIEW) app.appendChild(h('div', { class: 'sandbox' }, 'Sample data · nothing here is saved. ', h('button', { class: 'btn link', onclick: exitPreview }, 'Leave sample mode')));
@@ -832,6 +856,36 @@ function tutorKidCard(kid, date) {
   if (!rep || rep.none) return null;   // shown once a parent logs tonight's session
   if (rep) return h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)),
     h('div', null, h('div', { style: 'font-weight:700', text: 'Tutoring report · +' + (rep.bonus || 0) }), h('div', { class: 'small', text: 'Respect: ' + (rep.respect === 'ok' ? 'OK' : rep.respect) + ' · Effort: ' + (rep.effort === 'ok' ? 'OK' : rep.effort) + (rep.note ? ' · “' + rep.note + '”' : '') })));
+}
+function earnedOn(kid, from, to) {   // Merit and cash she earned on these days: tasks that count, kindness, tutoring (not swaps, interest or adjustments)
+  const inR = t => { if (!t) return false; const d = AZ.dateKey(t); return d >= from && d <= (to || from); };
+  let merit = 0, cents = 0;
+  all('inst').forEach(r => { if (r.kid !== kid || !r.earned || !counts(r) || !inR(r.finishedAt)) return; if (payKind(r) === 'usd') cents += r.earned; else merit += r.earned; });
+  all('kudos').forEach(k => { if (k.kid === kid && inR(k.at)) merit += k.amt || 0; });
+  all('tutor').forEach(t => { if (t.kid === kid && t.bonus && inR(t.at)) merit += t.bonus; });
+  return { merit, cents };
+}
+function winBanner(r) {   // trash / recycling night (Chris, Dec 18, 2026: from 4 PM; out after 6 PM, the HOA rule; before 7 AM)
+  const rec = /recycl/i.test(r.title), what = rec ? 'Recycling night!' : /trash/i.test(r.title) ? 'Trash night!' : r.title;
+  return h('div', { class: 'card winb' }, h('div', { class: 'ic', 'aria-hidden': 'true', text: r.icon || (rec ? '♻️' : '🗑️') }),
+    h('div', { style: 'flex:1;min-width:0' }, h('b', { text: what }), h('div', { class: 'small muted', text: winLine(r) + (/\+\d/.test(winLine(r)) ? '' : ' · +' + r.merit) })),
+    h('button', { class: 'btn', onclick: () => quickDone(r) }, 'Done'));
+}
+function dayTrail(kid, list) {   // Morning → After school → Evening, how far along she is (mockup Kid A)
+  const rows = list.filter(r => r.kind !== 'weekly' && !r.winNext && !excused(r) && !missed(r) && !gone(r) && !expired(r) && r.status !== 'skipask');
+  const parts = SLOTS.map(sl => { const items = rows.filter(r => (r.slot || 'anytime') === sl.id); return { sl, n: items.length, d: items.filter(isDone).length }; }).filter(x => x.n);
+  if (parts.length < 2) return null;
+  const nowM = AZ.nowMin(), cur = parts.find(x => x.sl.id !== 'anytime' && x.sl.end > nowM);
+  const total = parts.reduce((s, x) => s + x.n, 0), done = parts.reduce((s, x) => s + x.d, 0);
+  const tr = h('div', { class: 'trail', role: 'list' });
+  parts.forEach((x, i) => {
+    if (i) tr.appendChild(h('div', { class: 'link' + (parts[i - 1].d === parts[i - 1].n ? ' on' : ''), 'aria-hidden': 'true' }));
+    const all_ = x.d === x.n, now = x === cur, part = !all_ && x.d > 0;
+    const ring = h('div', { class: 'ring' + (all_ ? ' all' : part ? ' part' : '') + (now && !all_ ? ' now' : ''), style: part ? '--p:' + Math.round(x.d / x.n * 100) + '%' : '' }, all_ ? '✓' : part ? h('span', { text: x.d + '/' + x.n }) : x.d + '/' + x.n);
+    tr.appendChild(h('div', { class: 'node', role: 'listitem', 'aria-label': x.sl.label + ': ' + x.d + ' of ' + x.n + ' done' + (now ? ', now' : '') }, ring, h('div', { class: 'lab' + (now && !all_ ? ' now' : ''), text: (x.sl.id === 'anytime' ? 'Anytime' : x.sl.label) + (now && !all_ ? ' · now' : '') })));
+  });
+  const msg = done === total ? 'All done today 🎉' : done === 0 ? 'Let’s get going' : done + ' of ' + total + ' · keep going';
+  return h('div', { class: 'card stack', style: 'gap:10px' }, h('div', { class: 'between' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'Your day' }), h('div', { class: 'small muted', text: msg })), tr);
 }
 // ──── Notes from Mom and Dad (Chris, Dec 18, 2026: partial-credit notes were hidden; "they can reply, and then with the reply I can offer full credit and also just mark as read")
 // fb on an inst: { kind: 'partial' | 'redo' | 'note', text, by, at, seenAt, reply, replyAt, readAt, fullAt, fullSeen }
@@ -893,18 +947,22 @@ function expectSheet(r, kid) {
 const KID_VIEWS = {};
 KID_VIEWS.today = function (app) {
   const kid = me(), today = AZ.today(), list = listFor(kid, today), b = bank(kid);
-  app.appendChild(h('div', { class: 'between', style: 'margin-bottom:12px' },
-    h('div', null, h('div', { class: 'muted small', text: AZ.dayName(today) + ' · ' + AZ.clock(PREVIEW ? AZ.at(today, String(Math.floor(PREVIEW_MIN / 60)).padStart(2, '0') + ':' + String(PREVIEW_MIN % 60).padStart(2, '0')) : Date.now()) }), h('h1', { text: person(kid).name })),
-    h('button', { class: 'pill', style: 'border:0;min-height:44px', onclick: () => go('bank') }, coin(), b.merit + ' Merit', b.cents ? ' · ' + money(b.cents) : '')));
+  const te = earnedOn(kid, today);   // what she earned today, first thing she sees (Chris, Dec 18, 2026: mockup Kid A)
+  app.appendChild(h('div', { class: 'between', style: 'margin-bottom:12px;gap:10px' },
+    h('div', null, h('div', { class: 'muted small', text: AZ.dayName(today) + ' · ' + AZ.clock(PREVIEW ? AZ.at(today, String(Math.floor(PREVIEW_MIN / 60)).padStart(2, '0') + ':' + String(PREVIEW_MIN % 60).padStart(2, '0')) : Date.now()) }), h('h1', { class: 'hello', text: 'Hi, ' + person(kid).name + ' ✨' })),
+    h('button', { class: 'todaypill', 'aria-label': 'Earned today: ' + te.merit + ' Merit' + (te.cents ? ' and ' + money(te.cents) : '') + '. Open your Bank', onclick: () => go('bank') }, h('div', { class: 'l', text: 'TODAY' }), h('div', { class: 'v' }, '+' + te.merit, coin(20)), te.cents ? h('div', { class: 'small', style: 'font-weight:700;color:var(--cash)', text: '+' + money(te.cents) }) : null)));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   notesFor(kid).forEach(r => col.appendChild(noteCard(r)));
+  const winNow = list.filter(r => r.win && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask' && winState(r) === 'open');   // trash / recycling night, from 4 PM until 7 AM
+  winNow.forEach(r => col.appendChild(winBanner(r)));
+  { const tr = dayTrail(kid, list); if (tr) col.appendChild(tr); }
   { const sc = summaryCard(kid, false); if (sc) col.appendChild(sc); }
   { const ic = interestCheer(kid); if (ic) col.appendChild(ic); }
   { const gm = goalMilestone(kid); if (gm) col.appendChild(gm); }
   // Caught being kind today
   all('kudos').filter(k => k.kid === kid && k.date === today).slice(-1).forEach(k => col.appendChild(h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)), h('div', null, h('div', { style: 'font-weight:700', text: person(k.by).title + ' caught you being ' + k.trait + ' · +' + k.amt }), k.note ? h('div', { class: 'small', text: '“' + k.note + '”' }) : null))));
   // Next up
-  const queue = nextUp(list).filter(r => !SKIP.has(r.id)), nx = queue[0] || nextUp(list)[0];
+  const up = nextUp(list).filter(r => !winNow.includes(r)), queue = up.filter(r => !SKIP.has(r.id)), nx = queue[0] || up[0];
   if (nx) col.appendChild(nextCard(nx, kid));
   const sc = schoolCard(kid); if (sc) col.appendChild(sc);
   const tc = tutorKidCard(kid, today); if (tc) col.appendChild(tc);
@@ -912,7 +970,7 @@ KID_VIEWS.today = function (app) {
   const ox = openExtras(kid);
   if (ox.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Open extras · first to take it' })); ox.forEach(r => col.appendChild(extraCard(r, kid))); }
   // The rest, grouped by when
-  const rest = list.filter(r => r !== nx && !isDone(r) && r.status !== 'rejected' && !excused(r) && !missed(r) && !expired(r));
+  const rest = list.filter(r => r !== nx && !winNow.includes(r) && !isDone(r) && r.status !== 'rejected' && !excused(r) && !missed(r) && !expired(r));
   const first = rest.filter(r => urgency(r)).sort((a, c) => (urgency(a) === 'late' ? 0 : 1) - (urgency(c) === 'late' ? 0 : 1) || deadlineAt(a) - deadlineAt(c));   // timely ones on top, tagged (Chris, Dec 17, 2026)
   if (first.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'Do these first' })); const l = h('div', { class: 'list' }); first.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l); }
   const later = rest.filter(r => !urgency(r)), weekly = later.filter(r => r.kind === 'weekly'), daily = later.filter(r => r.kind !== 'weekly');
@@ -928,9 +986,9 @@ KID_VIEWS.today = function (app) {
   if (weekly.length) { col.appendChild(h('div', { class: 'eyebrow', text: 'This week' })); const l = h('div', { class: 'list' }); weekly.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l); }
   const done = list.filter(isDone);
   if (done.length) {
-    const tot = done.reduce((s, r) => s + (payKind(r) === 'merit' ? (r.earned || 0) : 0), 0), cash = done.reduce((s, r) => s + (payKind(r) === 'usd' ? (r.earned || 0) : 0), 0);
+    const sum = (k, c) => done.reduce((s, r) => s + (payKind(r) === k && counts(r) === c ? (r.earned || 0) : 0), 0), tot = sum('merit', true), cash = sum('usd', true), waitM = sum('merit', false);   // matches TODAY up top; waiting ones said apart
     const openD = CTX.showDone;
-    col.appendChild(h('button', { class: 'btn ghost big', onclick: () => { CTX.showDone = !openD; render(); } }, h('span', { class: 'between', style: 'width:100%' }, h('span', { text: done.length + ' done today · +' + tot + (cash ? ' · ' + money(cash) : '') }), h('span', { class: 'muted', text: openD ? 'Hide' : 'Show ›' }))));
+    col.appendChild(h('button', { class: 'btn ghost big', onclick: () => { CTX.showDone = !openD; render(); } }, h('span', { class: 'between', style: 'width:100%' }, h('span', { text: done.length + ' done today · +' + tot + (cash ? ' · ' + money(cash) : '') + (waitM ? ' · +' + waitM + ' waiting' : '') }), h('span', { class: 'muted', text: openD ? 'Hide' : 'Show ›' }))));
     if (openD) { const l = h('div', { class: 'list' }); done.forEach(r => l.appendChild(itemRow(r, kid))); col.appendChild(l); }
   }
   if (!list.length && !ox.length) col.appendChild(h('div', { class: 'card muted', text: 'Nothing on your list today. Pitch a job in the Bank if you want to earn something.' }));
@@ -942,7 +1000,7 @@ function payBadge(r) {
 function nextCard(r, kid) {
   const timed = !!(r.steps && r.steps.length) || !!r.est;
   const card = h('div', { class: 'next' },
-    h('div', { class: 'between' }, h('span', { class: 'k', text: 'Next up · ' + (urgency(r) === 'late' ? (r.by ? 'late · was due ' + AZ.hm12(r.by) : 'late') : r.carried ? 'from earlier' : r.by ? 'by ' + AZ.hm12(r.by) : slotOf(r.slot).label.toLowerCase()) + (urgency(r) === 'soon' ? ' · due soon' : '') }), payBadge(r)),
+    h('div', { class: 'between' }, h('span', { class: 'k', text: 'Next up · ' + (urgency(r) === 'late' ? (r.by ? 'still time · was due ' + AZ.hm12(r.by) : 'still time') : r.carried ? 'from earlier' : r.by ? 'by ' + AZ.hm12(r.by) : slotOf(r.slot).label.toLowerCase()) + (urgency(r) === 'soon' ? ' · due soon' : '') }), payBadge(r)),
     h('div', { class: 'ti', text: r.title }));
   if (r.how) card.appendChild(h('div', { class: 'small muted', style: 'line-height:1.4', text: r.how }));
   if (r.note) card.appendChild(h('div', { class: 'note' }, h('b', { text: (r.from ? person(r.from).title + "'s" : 'A') + ' note for today' }), r.note));
@@ -989,7 +1047,9 @@ function itemRow(r, kid) {
   const dot = h('span', { class: 'dot' + (d ? (wait || (r.claimed && !r.verified) ? ' wait' : ' done') : '') }, d && !wait ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null);
   const amt = d ? (r.earned != null ? fmtPay(r, r.earned) : '') : r.auto ? '+' + r.merit : fmtPay(r, payNow(r));
   const u = d ? null : urgency(r);
-  const row = h('button', { class: 'item' + (u ? ' ' + u : ''), onclick: () => tapItem(r, kid) }, dot, h('span', { class: 't' }, h('b', null, u ? h('span', { class: 'flag ' + u, text: u === 'late' ? 'LATE' : 'DUE SOON' }) : null, r.title), sub.length ? h('span', { text: sub.join(' · ') }) : null), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : '') + (d ? '' : ''), text: amt }));
+  if (u === 'late' && !r.win) { const dl = deadlineAt(r); if (dl && AZ.dateKey(dl) === AZ.today()) sub.unshift('was due ' + AZ.clock(dl)); }
+  // her screens say “Still time” in amber, never a red LATE: the point is to get it done, not to feel bad (Chris, Dec 18, 2026; red stays on parents' screens)
+  const row = h('button', { class: 'item' + (u ? ' soon' : ''), onclick: () => tapItem(r, kid) }, dot, h('span', { class: 't' }, h('b', { text: r.title }), (u || sub.length) ? h('span', null, u ? h('span', { class: 'still', text: u === 'late' ? '⏰ Still time' : '⏰ Due soon' }) : null, u && sub.length ? ' · ' : '', sub.join(' · ')) : null), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : '') + (d ? '' : ''), text: amt }));
   if (r.auto && !d) row.disabled = false;
   return row;
 }
