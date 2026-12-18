@@ -1173,12 +1173,11 @@ KID_VIEWS.bank = function (app) {   // direction B (Chris, Dec 18, 2026: "the ba
     h('div', { class: 'between' }, h('b', { text: '📺 Weekend screen time' }), h('span', { class: 'small muted', text: 'up to ' + mins(st.screenCapMin) })),
     booked.length ? h('div', { class: 'stack', style: 'gap:6px' }, booked.map(x => h('div', { class: 'between small' }, h('span', { text: AZ.pretty(x.day) + ' · ' + AZ.hm12(x.start) + ' · ' + mins(x.mins) }), h('b', { style: 'color:' + (x.status === 'ok' ? 'var(--good)' : x.status === 'no' ? 'var(--bad)' : 'var(--warn)'), text: x.status === 'ok' ? 'Yes' : x.status === 'no' ? 'Not this time' : 'Asked' })))) : null,
     h('button', { class: 'btn', disabled: b.screen < 30, onclick: () => bookScreen(kid, b.screen) }, b.screen < 30 ? 'Withdraw screen time first' : 'Pick a window')));
-  // statement
-  col.appendChild(statement(kid, b));
-  // pitches
+  // pitches first (Chris, Dec 18, 2026: "I want to see the girls do this more"), then her statement
   col.appendChild(h('div', { class: 'eyebrow', text: 'Want to earn more?' }));
-  col.appendChild(h('button', { class: 'btn ghost big', onclick: () => pitchSheet(kid) }, '💡 Pitch a job · name your price'));
-  all('pitch').filter(p => p.kid === kid).sort((a, c) => c.at - a.at).slice(0, 5).forEach(p => col.appendChild(pitchRow(p, kid)));
+  col.appendChild(h('button', { class: 'btn big', onclick: () => pitchSheet(kid) }, '⚡ Pitch a job'));
+  all('pitch').filter(p => p.kid === kid && (p.status === 'pending' || p.status === 'countered' || Date.now() - (p.at || 0) < 7 * 864e5)).sort((a, c) => c.at - a.at).slice(0, 3).forEach(p => col.appendChild(pitchRow(p, kid)));
+  col.appendChild(statement(kid, b));
 };
 const BANK_ACTS = [{ id: 'save', ic: '🎯', label: 'Save', bg: '#E6F4EC' }, { id: 'usd', ic: '💵', label: 'Cash', bg: '#E6F4EC' }, { id: 'screen', ic: '📺', label: 'Screen', bg: '#ECECFF' }, { id: 'plan', ic: '🧮', label: 'Plan', bg: '#FFF4DC' }];
 function bankActions(kid) {   // four round buttons: what she can do with her Merit
@@ -1196,20 +1195,29 @@ function whenLine(t) {   // "Today 5:02 PM", "Yesterday 7:10 AM", "Sunday", "Dec
   if (d === AZ.addDays(today, -1)) return 'Yesterday ' + AZ.clock(t);
   return d >= AZ.addDays(today, -6) ? AZ.dayName(d) : AZ.pretty(d);
 }
-function statement(kid, b) {   // her bank statement: this week, then older on request
-  const wk = AZ.weekKey(AZ.today()), lines = b.lines.filter(x => x.at && x.wait !== 'ask'), recent = lines.filter(x => AZ.dateKey(x.at) >= wk), more = CTX.stmtAll;
-  const show = more ? lines.slice(0, 40) : recent.length ? recent : lines.slice(0, 5);
-  const wrap = h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'eyebrow', text: recent.length && !more ? 'This week' : 'Your statement' }));
-  const l = h('div', { class: 'list stmt' });
+function statement(kid, b) {   // her bank statement (Chris, Dec 18, 2026): a summary for the week, month or ever, then the last 5 lines, See more
+  const per = CTX.stmtPer || 'week', today = AZ.today(), from = per === 'week' ? AZ.weekKey(today) : per === 'month' ? today.slice(0, 8) + '01' : '2000-01-01';
+  const inR = t => t && AZ.dateKey(t) >= from, lines = b.lines.filter(x => x.at && x.wait !== 'ask' && inR(x.at)), more = CTX.stmtAll;
+  const e = earnedOn(kid, from, today), sw = all('swap').filter(x => x.kid === kid && x.status === 'ok' && inR(x.at)).map(swapOf);
+  const savedC = sw.filter(w => w.to === 'save').reduce((a, w) => a + w.get, 0), scr = sw.filter(w => w.to === 'screen' && w.from === 'merit'), cash = sw.filter(w => w.to === 'usd' && w.from === 'merit');
+  const intC = all('interest').filter(x => x.kid === kid && inR(x.at)).reduce((a, x) => a + x.cents, 0), when = per === 'week' ? 'this week' : per === 'month' ? 'this month' : 'so far';
+  const parts = [h('b', { text: 'You’ve earned ' + e.merit.toLocaleString() + ' tokens' + (e.cents ? ' and ' + money(e.cents) : '') + ' ' + when + '.' })];
+  if (savedC) parts.push(' You put ' + money(savedC) + ' into savings, which earns ' + settings().interestPct + '% every Sunday' + (intC ? ' (' + money(intC) + ' so far)' : '') + '.');
+  if (scr.length) parts.push(' You used ' + scr.reduce((a, w) => a + w.give, 0) + ' tokens for ' + mins(scr.reduce((a, w) => a + w.get, 0)) + ' of shows.');
+  if (cash.length) parts.push(' You turned ' + cash.reduce((a, w) => a + w.give, 0) + ' tokens into ' + money(cash.reduce((a, w) => a + w.get, 0)) + ' cash.');
+  const wrap = h('div', { class: 'stack', style: 'gap:8px' }, h('div', { class: 'between', style: 'gap:8px' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'What you’ve earned so far' }),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['week', 'Week'], ['month', 'Month'], ['all', 'Ever']].map(([id, l]) => h('button', { class: per === id ? 'on' : '', 'aria-pressed': per === id ? 'true' : 'false', onclick: () => { CTX.stmtPer = id; CTX.stmtAll = false; render(); } }, l)))),
+    h('div', { class: 'card small', style: 'line-height:1.5' }, ...parts));
+  const show = more ? lines.slice(0, 60) : lines.slice(0, 5), l = h('div', { class: 'list stmt' });
   show.forEach(x => {
     const neg = (x.screen || x.amt) < 0, usd = x.kind === 'usd' && !x.screen;
     l.appendChild(h('div', { class: 'item' }, h('span', { class: 'si', 'aria-hidden': 'true', text: x.ic || '⭐' }),
-      h('span', { class: 't' }, h('b', { text: x.label }), h('span', { style: x.wait ? 'color:#8A5A00' : '', text: x.wait === 'ask' ? 'Waiting for Mom or Dad' : x.wait ? 'Waiting for tonight’s check' : whenLine(x.at) })),
+      h('span', { class: 't' }, h('b', { text: x.label }), h('span', { style: x.wait ? 'color:#8A5A00' : '', text: x.wait ? 'Waiting for tonight’s check' : whenLine(x.at) })),
       h('span', { class: 'amt' + (usd ? ' cash' : '') + (neg ? ' dim' : ''), text: x.screen ? (x.screen < 0 ? '−' : '+') + mins(Math.abs(x.screen)) : (neg ? '−' : '+') + (usd ? money(Math.abs(x.amt)) : Math.abs(x.amt)) })));
   });
-  if (!lines.length) l.appendChild(h('div', { class: 'item muted', text: 'Nothing yet. Finish a task and it shows up here.' }));
+  if (!lines.length) l.appendChild(h('div', { class: 'item muted', text: per === 'all' ? 'Nothing yet. Finish a task and it shows up here.' : 'Nothing ' + when + ' yet.' }));
   wrap.appendChild(l);
-  if (lines.length > show.length || more) wrap.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => { CTX.stmtAll = !more; render(); } }, more ? 'Just this week' : 'Older ›'));
+  if (lines.length > 5) wrap.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => { CTX.stmtAll = !more; render(); } }, more ? 'Show less' : 'See more (' + (lines.length - 5) + ')'));
   return wrap;
 }
 // The Bank (Chris, Dec 17, 2026: "make it function more like a bank. Merits are the credits she earns that can be transferred to cash or screen time.
@@ -1540,24 +1548,34 @@ function editGoal(kid) {
     if (g.title) b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { del('goal_' + kid); close(); render(); } }, 'Remove goal'));
   });
 }
+// Pitching a job, in tokens (Chris, Dec 18, 2026: "it should show merits, since that is the universal translation… the suggestion to be +20… they tend to want to negotiate up for the smallest jobs")
+function pitchFmt(p, n) { return p.tok ? '+' + n + ' tokens' : money(n); }   // older pitches were in dollars
+function pitchAsk(p) { return p.tok ? p.amt : p.cents; }
 function pitchSheet(kid) {
   sheet('Pitch a job', (b, close) => {
-    const t = h('input', { class: 'f', placeholder: 'Organize the garage shelves' }), d = h('textarea', { class: 'f', rows: 3, placeholder: 'What exactly you’ll do' }), c = h('input', { class: 'f', type: 'number', inputmode: 'decimal', placeholder: '8' }), e = h('input', { class: 'f', type: 'number', inputmode: 'numeric', placeholder: '45' });
-    b.append(h('label', { class: 'f' }, 'The job', t), h('label', { class: 'f' }, 'What you’ll do', d), h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1' }, 'Your price ($)', c), h('label', { class: 'f', style: 'flex:1' }, 'About how long (min)', e)));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { const cents = Math.round(parseFloat(c.value) * 100); if (!t.value.trim() || !cents) { toast('A job and a price first'); return; } put({ id: rid('pitch'), type: 'pitch', kid, title: t.value.trim(), desc: d.value.trim(), cents, est: parseInt(e.value, 10) || null, status: 'pending', at: Date.now() }); close(); render(); toast('Sent to Mom and Dad'); } }, 'Send to Mom and Dad'));
+    let amt = 20;
+    const t = h('input', { class: 'f', placeholder: 'Organize the garage shelves' }), d = h('textarea', { class: 'f', rows: 3, placeholder: 'What exactly you’ll do' }), e = h('input', { class: 'f', type: 'number', inputmode: 'numeric', placeholder: '45' });
+    const box = h('div'), draw = () => { clear(box).appendChild(stepper('+' + amt + ' tokens', 'about ' + money(Math.round(amt * 100 / settings().meritPerDollar)), amt, 500, dd => { amt = Math.max(5, Math.min(500, amt + dd * 5)); draw(); })); };
+    draw();
+    b.append(h('label', { class: 'f' }, 'The job', t), h('label', { class: 'f' }, 'What you’ll do', d), h('div', { class: 'small', style: 'font-weight:700', text: 'What it’s worth to you' }), box,
+      h('div', { class: 'small muted', text: 'Most small jobs are worth about +20. A big one, like the whole garage, can be more.' }),
+      h('label', { class: 'f' }, 'About how long (min)', e));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { if (!t.value.trim()) { toast('Say what the job is first'); return; } put({ id: rid('pitch'), type: 'pitch', kid, title: t.value.trim(), desc: d.value.trim(), tok: true, amt, est: parseInt(e.value, 10) || null, status: 'pending', at: Date.now() }); close(); render(); toast('Sent to Mom and Dad'); } }, 'Send to Mom and Dad'));
   });
 }
 function pitchRow(p, kid) {
-  const card = h('div', { class: 'card stack', style: 'gap:8px' }, h('div', { class: 'between' }, h('b', { text: p.title }), h('span', { class: 'muted small', text: 'you asked ' + money(p.cents) })));
+  const card = h('div', { class: 'card stack', style: 'gap:8px' }, h('div', { class: 'between' }, h('b', { text: '⚡ ' + p.title }), h('span', { class: 'muted small', text: 'you asked ' + pitchFmt(p, pitchAsk(p)) })));
   if (p.status === 'pending') card.appendChild(h('div', { class: 'small muted', text: 'Waiting for Mom or Dad' }));
-  if (p.status === 'countered') { card.appendChild(h('div', { class: 'note', style: 'background:var(--merit-bg)' }, h('b', { style: 'color:var(--merit)', text: person(p.by).title + ' countered: ' + money(p.counterCents) }), p.counterNote || '')); card.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn cashb', style: 'flex:1', onclick: () => { approvePitch(p, p.counterCents, p.by); render(); } }, 'Accept ' + money(p.counterCents)), h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { patch(p.id, { status: 'passed' }); render(); } }, 'Pass'))); }
-  if (p.status === 'approved') card.appendChild(h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: 'Approved · ' + money(p.finalCents) + ' · it’s on your list' }));
+  if (p.status === 'countered') { const c = p.tok ? p.counterAmt : p.counterCents;
+    card.appendChild(h('div', { class: 'note', style: 'background:var(--merit-bg)' }, h('b', { style: 'color:var(--merit)', text: person(p.by).title + ' offered ' + pitchFmt(p, c) }), p.counterNote || ''));
+    card.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn cashb', style: 'flex:1', onclick: () => { approvePitch(p, c, p.by); render(); } }, 'Deal · ' + pitchFmt(p, c)), h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { patch(p.id, { status: 'passed' }); render(); } }, 'Pass'))); }
+  if (p.status === 'approved') card.appendChild(h('div', { class: 'small', style: 'color:var(--cash);font-weight:700', text: 'Deal · ' + pitchFmt(p, p.tok ? p.finalAmt : p.finalCents) + ' · it’s on your list' }));
   if (p.status === 'passed' || p.status === 'declined') card.appendChild(h('div', { class: 'small muted', text: p.status === 'declined' ? 'Not this time' : 'You passed' }));
   return card;
 }
-function approvePitch(p, cents, by) {
-  put({ id: 'x_' + p.id, type: 'inst', kind: 'extra', kid: p.kid, title: p.title, note: p.desc, pay: 'usd', merit: cents, est: p.est, date: AZ.today(), slot: 'anytime', sent: true, from: by || p.by, pitch: p.id, cat: 'extra' });
-  patch(p.id, { status: 'approved', finalCents: cents });
+function approvePitch(p, n, by) {   // the deal becomes a side quest on her list
+  put({ id: 'x_' + p.id, type: 'inst', kind: 'extra', kid: p.kid, title: p.title, note: p.desc, pay: p.tok ? 'merit' : 'usd', merit: n, est: p.est, date: AZ.today(), slot: 'anytime', sent: Date.now(), from: by || p.by, pitch: p.id, cat: 'quest', quest: true });
+  patch(p.id, p.tok ? { status: 'approved', finalAmt: n } : { status: 'approved', finalCents: n });
 }
 KID_VIEWS.me = function (app) {
   const id = me();
@@ -1707,7 +1725,7 @@ function talkRow(x) {
   if (x.kind === 'skip') sub = '“' + (r.skipWhy || '') + '”';
   else if (x.kind === 'reply') { sub = 'Replied: “' + r.fb.reply + '”'; btn = 'Answer'; }
   else if (x.kind === 'withdraw') { const w = swapOf(r); title = w.from === 'save' ? money(w.give) + ' from savings' : swapAmt(w.to, w.get); sub = (w.from === 'save' ? '' : w.give + ' tokens') + (r.for ? (w.from === 'save' ? '' : ' · ') + 'for ' + r.for : ''); }
-  else if (x.kind === 'pitch') { title = r.title + ' · ' + money(r.cents); sub = r.desc || ''; }
+  else if (x.kind === 'pitch') { title = r.title + ' · ' + pitchFmt(r, pitchAsk(r)); sub = r.desc || ''; }
   else if (x.kind === 'passed') sub = r.passWhy ? '“' + r.passWhy + '”' : 'Passed on it';
   else if (x.kind === 'screen') { title = 'Screen time · ' + mins(r.mins); sub = AZ.dayName(r.day) + ' · ' + AZ.hm12(r.start); }
   else if (x.kind === 'late') { const f = r.fb && r.fb.kind === 'nudge' && AZ.dateKey(r.fb.at) === AZ.today() ? r.fb : null; const dl = deadlineAt(r);
@@ -1734,14 +1752,14 @@ function nudgeSheet(r) {   // a friendly reminder that shows on her Today as a n
   });
 }
 function pitchDecision(p) {
-  return h('div', { class: 'card stack', style: 'gap:8px' }, h('div', { class: 'small', text: person(p.kid).name + ' pitched a job · ' + (p.est ? 'about ' + mins(p.est) : '') }), h('b', { style: 'font-size:16px', text: p.title + ' · ' + money(p.cents) }), p.desc ? h('div', { class: 'small muted', text: p.desc }) : null,
-    h('div', { class: 'row' }, h('button', { class: 'btn cashb', style: 'flex:1', onclick: () => { approvePitch(p, p.cents, me()); render(); toast('Approved · it’s on her list'); } }, 'Deal'), h('button', { class: 'btn ghost', onclick: () => counterSheet(p) }, 'Counter'), h('button', { class: 'btn ghost', onclick: () => { patch(p.id, { status: 'declined', by: me() }); render(); } }, 'Not now')));
+  return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(p.kid) }, h('div', { class: 'small' }, swatch(p.kid), person(p.kid).name + ' pitched a job' + (p.est ? ' · about ' + mins(p.est) : '')), h('b', { style: 'font-size:16px', text: '⚡ ' + p.title + ' · ' + pitchFmt(p, pitchAsk(p)) }), p.desc ? h('div', { class: 'small muted', text: p.desc }) : null,
+    h('div', { class: 'row' }, h('button', { class: 'btn cashb', style: 'flex:1', onclick: () => { approvePitch(p, pitchAsk(p), me()); render(); toast('Deal · it’s a side quest on her list'); } }, 'Deal'), h('button', { class: 'btn ghost', onclick: () => counterSheet(p) }, 'Counter'), h('button', { class: 'btn ghost', onclick: () => { patch(p.id, { status: 'declined', by: me() }); render(); } }, 'Not now')));
 }
 function counterSheet(p) {
   sheet('Counter offer', (b, close) => {
-    const c = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: (p.cents / 100) }), n = h('input', { class: 'f', placeholder: 'Deal if it’s done Saturday before lunch' });
-    b.append(h('label', { class: 'f' }, 'Your price ($)', c), h('label', { class: 'f' }, 'Terms (optional)', n));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { patch(p.id, { status: 'countered', counterCents: Math.round(parseFloat(c.value) * 100), counterNote: n.value.trim(), by: me() }); close(); render(); } }, 'Send counter'));
+    const c = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: p.tok ? p.amt : p.cents / 100 }), n = h('input', { class: 'f', placeholder: 'Deal if it’s done Saturday before lunch' });
+    b.append(h('label', { class: 'f' }, p.tok ? 'Your offer (tokens)' : 'Your price ($)', c), h('label', { class: 'f' }, 'Terms (optional)', n));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { const v = p.tok ? parseInt(c.value, 10) : Math.round(parseFloat(c.value) * 100); if (!(v > 0)) return; patch(p.id, Object.assign({ status: 'countered', counterNote: n.value.trim(), by: me() }, p.tok ? { counterAmt: v } : { counterCents: v })); close(); render(); } }, 'Send counter'));
   });
 }
 function screenDecision(s) {
