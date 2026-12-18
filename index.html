@@ -980,15 +980,18 @@ function noteCard(r) {
     f.reply ? h('div', { class: 'small muted', text: 'After you wrote: “' + f.reply + '”' }) : null,
     h('button', { class: 'btn', onclick: () => { fbPatch(r, { fullSeen: Date.now() }); confetti(); render(); } }, 'Yay!'));
   const box = h('textarea', { class: 'f', rows: 1, placeholder: 'Write back to ' + who + ' (optional)', 'aria-label': 'Reply to ' + who });
+  const pic = f.photo ? (isDone(r) ? photoButton(f.photoAt ? 'Send a new photo' : '📷 Send ' + who + ' a photo', d => { fbPatch(r, { photoData: d, photoAt: Date.now(), seenAt: f.seenAt || Date.now(), readAt: null }); patch(r.id, { photoData: d }); render(); toast('Photo sent to ' + who); })
+    : h('div', { class: 'small', style: 'font-weight:700', text: '📷 ' + who + ' asked for a photo when it’s done. Tap the task to take it.' })) : null;
   const send = h('button', { class: 'btn ghost', style: 'flex:1', disabled: true, onclick: () => { const t = box.value.trim(); if (!t) return; fbPatch(r, { reply: t, replyAt: Date.now(), seenAt: f.seenAt || Date.now() }); render(); toast('Sent to ' + who); } }, 'Reply');
   box.addEventListener('input', () => { send.disabled = !box.value.trim(); });
   return h('div', { class: 'notecard' },
     h('div', { class: 'who' }, avatar(f.by), h('div', null, h('b', { text: who + ' left you a note' }), h('div', { class: 'small muted', text: r.title + ' · ' + fbWhat(r) }))),
-    h('div', { class: 'q', text: '“' + fbText(r) + '”' }),
+    h('div', { class: 'q', text: '“' + fbText(r) + '”' }), pic,
     box, h('div', { class: 'row' }, send, h('button', { class: 'btn', style: 'flex:1', onclick: () => { fbPatch(r, { seenAt: Date.now() }); render(); } }, 'Got it 👍')));
 }
 function fbLine(r) {   // for parents: did she see it?
   const f = r.fb; if (!f) return '';
+  if (f.photoAt && !f.readAt && !f.fullAt) return 'she sent a photo';
   if (f.fullAt) return 'full credit given';
   if (f.reply) return 'she replied: “' + f.reply + '”' + (f.readAt ? ' · read' : '');
   return f.seenAt ? 'saw your note ' + AZ.clock(f.seenAt) : 'note not seen yet';
@@ -996,9 +999,10 @@ function fbLine(r) {   // for parents: did she see it?
 function replyDecision(r) {
   const f = r.fb, full = f.kind === 'partial' && r.quality === 'partial' && r.fullAmt != null;
   return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(r.kid) },
-    h('div', { class: 'small' }, swatch(r.kid), person(r.kid).name + ' wrote back about'), h('b', { style: 'font-size:16px', text: r.title }),
+    h('div', { class: 'small' }, swatch(r.kid), person(r.kid).name + (f.photoAt && !f.reply ? ' sent a photo of' : ' wrote back about')), h('b', { style: 'font-size:16px', text: r.title }),
     h('div', { class: 'small muted', text: 'Your note: “' + fbText(r) + '”' + (f.kind === 'partial' ? ' · partial credit ' + fmtPay(r, r.earned || 0) : '') }),
-    h('div', { class: 'note', text: '“' + f.reply + '”' }),
+    f.reply ? h('div', { class: 'note', text: '“' + f.reply + '”' }) : null,
+    f.photoData ? h('img', { class: 'photo', src: f.photoData, alt: 'Her photo', style: 'max-height:260px;object-fit:contain' }) : null,
     h('div', { class: 'row' }, full ? h('button', { class: 'btn good', style: 'flex:1', onclick: () => giveFull(r) }, 'Give full credit · ' + fmtPay(r, r.fullAmt)) : null,
       h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { fbPatch(r, { readAt: Date.now(), readBy: me() }); render(); toast('Marked as read'); } }, 'Mark as read')));
 }
@@ -1011,7 +1015,11 @@ function expectSheet(r, kid) {
     if (r.cat === 'school' && BRIDGE.school && BRIDGE.school.tests.length) b.appendChild(h('div', { class: 'card small' }, h('b', { text: 'Coming up: ' }), BRIDGE.school.tests.slice(0, 3).map(t => t.title + ' (' + testWhen(t.date) + ')').join(' · ')));
     if (r.signoff) b.appendChild(h('div', { class: 'small muted', text: 'Your tutor or Mom or Dad signs this off. The tokens count once they do.' }));
     if (link) b.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'btn ghost big', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: link.href }, link.label + ' ›'));
-    if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
+    if (!r.auto && r.photo) {   // Mom or Dad asked for a photo (v31): take it here, then Done sends it with the task
+      let pic = null; const prev = h('div');
+      b.append(h('div', { class: 'small', style: 'font-weight:700', text: '📷 ' + (r.fb && r.fb.photo ? person(r.fb.by).title + ' asked for a photo' : 'This one needs a photo') }), photoButton('Take the photo', d => { pic = d; clear(prev).appendChild(h('img', { class: 'photo', src: d, alt: 'Your photo' })); }), prev,
+        h('button', { class: 'btn big', onclick: () => { if (!pic) { toast('Add the photo first'); return; } close(); quickDone(r, { photoData: pic }); } }, 'Done · ' + fmtPay(r, payNow(r))));
+    } else if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
     else {
       b.appendChild(h('div', { class: 'small muted', text: r.auto === 'pack' ? 'This one ticks itself when a workout is in the Howler Pack, even one someone else logged for you.' : 'This one ticks itself when you finish in the app.' }));
       b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); claimSheet(r, kid); } }, r.auto === 'pack' ? 'I moved, but it’s not in the Pack' : 'I did it without the app'));
@@ -1085,7 +1093,7 @@ function nextCard(r, kid) {
   if (r.steps && r.steps.length) card.appendChild(stepsBar(r));
   if (r.owed) card.appendChild(h('div', { class: 'small muted', text: 'Owed: it stays on your list until it’s done. Quick means more.' }));
   card.appendChild(h('div', { class: 'row' },
-    h('button', { class: 'btn big', style: 'flex:1', onclick: () => timed || r.photo ? go('task', { id: r.id }) : (r.signoff || deepLink(r, kid)) ? expectSheet(r, kid) : quickDone(r) }, r.status === 'started' ? 'Keep going' : timed ? 'Start · lock in ' + fmtPay(r, payNow(r)) : 'Done'),
+    h('button', { class: 'btn big', style: 'flex:1', onclick: () => timed || (r.photo && !r.fb) ? go('task', { id: r.id }) : (r.signoff || deepLink(r, kid) || r.photo) ? expectSheet(r, kid) : quickDone(r) }, r.status === 'started' ? 'Keep going' : timed ? 'Start · lock in ' + fmtPay(r, payNow(r)) : 'Done'),
     h('button', { class: 'btn ghost', style: 'min-height:52px', onclick: () => { SKIP.add(r.id); render(); } }, 'Later')));
   // passing or asking to skip, in plain sight (Chris, Dec 17, 2026: "I just see done and later"); it used to hide behind Later
   if (canPass(r) || canAskSkip(r)) card.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => passSheet(r, kid) }, canPass(r) ? 'Don’t want this one? Pass on it ›' : 'Can’t do it today? Ask to skip ›'));
@@ -1136,12 +1144,12 @@ function tapItem(r, kid) {
   if (r.win && !isDone(r) && winState(r) === 'closed') { claimSheet(r, kid); return; }
   if (r.auto && !isDone(r)) { expectSheet(r, kid); return; }   // open the app, or say she did it another way (Chris, Dec 17, 2026)
   if (isDone(r)) { if (r.auto_done || r.verified) return; sheet(r.title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Marked done at ' + AZ.clock(r.finishedAt) + '.' })); b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { undoTask(r); close(); render(); } }, 'Not done yet · undo')); }); return; }
-  if ((r.steps && r.steps.length) || r.est || r.photo || r.status === 'started') { go('task', { id: r.id }); return; }
+  if ((r.steps && r.steps.length) || r.est || (r.photo && !r.fb) || r.status === 'started') { go('task', { id: r.id }); return; }
   expectSheet(r, kid);   // every row opens the same sheet: Done, and Ask to skip / Pass (Chris, Dec 17, 2026: rows further down had no way to skip)
 }
-function quickDone(r) {
+function quickDone(r, extra) {
   const before = DB.records[r.id] ? Object.assign({}, DB.records[r.id]) : null;
-  const x = finishTask(r); confetti(); SKIP.delete(r.id); render();
+  const x = finishTask(r, extra); confetti(); SKIP.delete(r.id); render();
   toast(r.title + ' · ' + fmtPay(x, x.earned), { label: 'Undo', run: () => { if (before && !before.deleted) put(before); else undoTask(x); render(); } });   // Undo puts it back to open, never deletes it: she can still do it, ask to skip, or leave it for later (Chris, Dec 17, 2026)
 }
 KID_VIEWS.task = function (app) {
@@ -1639,7 +1647,7 @@ function needs() {
   all('inst').filter(r => r.status === 'passed').forEach(r => out.push({ kind: 'passed', rec: r }));
   all('inst').filter(r => r.status === 'skipask').forEach(r => out.push({ kind: 'skip', rec: r }));
   all('swap').filter(s => s.status === 'asked').forEach(s => out.push({ kind: 'withdraw', rec: s }));
-  all('inst').filter(r => r.fb && r.fb.reply && !r.fb.readAt && !r.fb.fullAt).forEach(r => out.push({ kind: 'reply', rec: r }));
+  all('inst').filter(r => r.fb && (r.fb.reply || r.fb.photoAt) && !r.fb.readAt && !r.fb.fullAt).forEach(r => out.push({ kind: 'reply', rec: r }));
   return out;
 }
 function needCard(x) { return x.kind === 'reply' ? replyDecision(x.rec) : x.kind === 'withdraw' ? withdrawDecision(x.rec) : x.kind === 'pitch' ? pitchDecision(x.rec) : x.kind === 'passed' ? passedDecision(x.rec) : x.kind === 'skip' ? skipDecision(x.rec) : screenDecision(x.rec); }
@@ -1743,7 +1751,7 @@ function talkRow(x) {
   const r = x.rec, kid = x.kid, tg = TAG[x.kind] || ['ASKS', '#555B6B'];
   let title = r.title, sub = '', btn = 'Decide', act = () => decideSheet(x);
   if (x.kind === 'skip') sub = '“' + (r.skipWhy || '') + '”';
-  else if (x.kind === 'reply') { sub = 'Replied: “' + r.fb.reply + '”'; btn = 'Answer'; }
+  else if (x.kind === 'reply') { sub = r.fb.reply ? 'Replied: “' + r.fb.reply + '”' + (r.fb.photoAt ? ' · 📷 photo' : '') : '📷 Sent a photo'; btn = r.fb.photoAt && !r.fb.reply ? 'See it' : 'Answer'; }
   else if (x.kind === 'withdraw') { const w = swapOf(r); title = w.from === 'save' ? money(w.give) + ' from savings' : swapAmt(w.to, w.get); sub = (w.from === 'save' ? '' : w.give + ' tokens') + (r.for ? (w.from === 'save' ? '' : ' · ') + 'for ' + r.for : ''); }
   else if (x.kind === 'pitch') { title = r.title + ' · ' + pitchFmt(r, pitchAsk(r)); sub = r.desc || ''; }
   else if (x.kind === 'passed') sub = r.passWhy ? '“' + r.passWhy + '”' : 'Passed on it';
@@ -1766,9 +1774,9 @@ function decideSheet(x) {   // the full decision card in a sheet; it closes itse
 }
 function nudgeSheet(r) {   // a friendly reminder that shows on her Today as a note from you
   sheet('Nudge ' + person(r.kid).name, (b, close) => {
-    const t = h('textarea', { class: 'f', rows: 2 }); t.value = 'Don’t forget ' + r.title.charAt(0).toLowerCase() + r.title.slice(1) + ' 🙂';
-    b.append(h('p', { class: 'muted', style: 'margin:0', text: 'She sees it at the top of her Today and can say Got it or write back.' }), t,
-      h('button', { class: 'btn big', onclick: () => { const x = giveFb(Object.assign({}, stripVirtual(r)), 'nudge', t.value.trim() || 'Don’t forget this one 🙂'); patch(r.id, x); close(); render(); toast('Nudged ' + person(r.kid).name); } }, 'Send the nudge'));
+    const t = h('textarea', { class: 'f', rows: 2 }), ph = photoAsk(); t.value = 'Don’t forget ' + r.title.charAt(0).toLowerCase() + r.title.slice(1) + ' 🙂';
+    b.append(h('p', { class: 'muted', style: 'margin:0', text: 'She sees it at the top of her Today and can say Got it or write back.' }), t, ph,
+      h('button', { class: 'btn big', onclick: () => { const x = giveFb(Object.assign({}, stripVirtual(r)), 'nudge', t.value.trim() || 'Don’t forget this one 🙂'); if (ph.on()) { x.photo = true; x.fb.photo = true; } patch(r.id, x); close(); render(); toast('Nudged ' + person(r.kid).name); } }, 'Send the nudge'));
   });
 }
 function pitchDecision(p) {
@@ -2039,12 +2047,17 @@ function rate(r, q, why) {
   else if (r.fullAmt != null) { x.earned = r.fullAmt; x.fullAmt = null; if (r.fb && r.fb.kind === 'partial' && !r.fb.fullAt) x.fb = Object.assign({}, r.fb, { fullAt: Date.now(), fullBy: me() }); }
   patch(r.id, x); render(); toast(q === 'partial' ? 'Partial credit · ' + fmtPay(x, x.earned) : 'Good · full ' + fmtPay(x, x.earned));
 }
+function photoAsk() {   // a toggle: "Ask her for a photo" (v31)
+  const t = h('button', { class: 'toggle', 'aria-pressed': 'false', onclick: () => { const on = !t.classList.contains('on'); t.classList.toggle('on', on); t.setAttribute('aria-pressed', on ? 'true' : 'false'); } }, '📷 Ask her for a photo', h('i'));
+  t.on = () => t.classList.contains('on'); return t;
+}
 function partialSheet(r) {
   const amt = Math.round((r.fullAmt != null ? r.fullAmt : r.earned || 0) * settings().partialPct / 100);
   sheet('Partly: ' + r.title, (b, close) => {
-    const why = h('input', { class: 'f', placeholder: 'Pillows still on the floor', value: r.partialWhy || '' });
+    const why = h('input', { class: 'f', placeholder: 'Pillows still on the floor', value: r.partialWhy || '' }), ph = photoAsk();
     b.append(h('p', { class: 'muted', style: 'margin:0', text: person(r.kid).name + ' gets ' + fmtPay(r, amt) + ' and sees your note, so she knows how to get all of it next time.' }), h('label', { class: 'f' }, 'What would make it full credit? (optional)', why));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); rate(r, 'partial', why.value.trim()); } }, 'Give ' + fmtPay(r, amt)));
+    b.append(ph, h('div', { class: 'small muted', text: 'With a photo she can show you it’s fixed; you can then give full credit.' }));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); rate(r, 'partial', why.value.trim()); if (ph.on()) { const y = get(r.id); fbPatch(y, { photo: true }); } } }, 'Give ' + fmtPay(r, amt)));
   });
 }
 function rateRow3(r) {
@@ -2056,9 +2069,9 @@ function rateRow3(r) {
 }
 function notQuite(r) {
   sheet('Not quite: ' + r.title, (b, close) => {
-    const why = h('input', { class: 'f', placeholder: 'The cup holders still need wiping' });
-    b.append(h('p', { class: 'muted', style: 'margin:0', text: 'It goes back on her list with your note, and the ' + fmtPay(r, r.earned || 0) + ' comes off until it’s done.' }), h('label', { class: 'f' }, 'What’s missing', why));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified', 'quality', 'fullAmt'].forEach(k => delete x[k]); x.status = 'open'; x.redone = (r.redone || 0) + 1; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); giveFb(x, 'redo', x.note); put(x); close(); render(); } }, 'Send it back'));
+    const why = h('input', { class: 'f', placeholder: 'The cup holders still need wiping' }), ph = photoAsk();
+    b.append(h('p', { class: 'muted', style: 'margin:0', text: 'It goes back on her list with your note, and the ' + fmtPay(r, r.earned || 0) + ' comes off until it’s done.' }), h('label', { class: 'f' }, 'What’s missing', why), ph);
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified', 'quality', 'fullAmt'].forEach(k => delete x[k]); x.status = 'open'; x.redone = (r.redone || 0) + 1; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); giveFb(x, 'redo', x.note); if (ph.on()) { x.photo = true; x.fb.photo = true; } put(x); close(); render(); } }, 'Send it back'));
   });
 }
 function noSession(kid, date) {
