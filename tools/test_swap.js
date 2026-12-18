@@ -8,6 +8,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.goto(URL); await p.waitForTimeout(400);
   await p.click('.modal-box button:has-text("River")'); await p.waitForTimeout(300);
   await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove());
+    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 150 Merit per 30 min
     Object.values(DB.records).filter(r => ['swap', 'adjust', 'inst', 'kudos', 'tutor', 'payout', 'screen', 'goal'].includes(r.type)).forEach(r => delete DB.records[r.id]);
     for (let i = 0; i < 5; i++) put({ id: 'k' + i, type: 'kudos', kid: 'river', by: 'kat', trait: 'kind', amt: 100, date: AZ.today(), at: Date.now() });
     put({ id: 'old1', type: 'swap', kid: 'river', to: 'usd', merit: 50, qty: 100, at: Date.now(), date: AZ.today() });   // an older swap, no status
@@ -62,7 +63,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.locator('.banner:has-text("25% of the way to Earbuds")').count() === 0, 'the cheer shows once');
   // cash: needs a reason; screen: per-minute breakdown
   await p.evaluate(() => { put({ id: 'kx', type: 'kudos', kid: 'river', by: 'kat', trait: 'kind', amt: 400, date: AZ.today(), at: Date.now() }); go('bank'); CTX.wd = { to: 'screen', n: 1 }; render(); }); await p.waitForTimeout(150);
-  ok(/5 Merit a minute/.test(await p.locator('#withdraw').innerText()), 'screen time shows Merit per minute');
+  ok(/150 Merit for 30 min of screen time\. That’s 2 short episodes or 1 longer one\./.test(await p.locator('#withdraw').innerText()) && !/a minute/.test(await p.locator('#withdraw').innerText()), 'screen time says it in one short line');
+  ok(await p.evaluate(() => { const c = get('settings'); delete DB.records.settings; const ok_ = screenLine() === '100 Merit for 45 min of screen time. That’s 2 short episodes or 1 longer one.' && wOpt('screen').get === 45 && wOpt('screen').maxN === 2; DB.records.settings = c; return ok_; }), 'the default is 100 Merit for 45 min, at most 1 h 30 a request (v30)');
   await p.evaluate(() => { go('bank'); CTX.wd = { to: 'usd', n: 2 }; render(); }); await p.waitForTimeout(150);
   await p.click('#withdraw button:has-text("Ask Mom or Dad")'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => !all('swap').some(x => x.status === 'asked')), 'cash asks what it’s for first');

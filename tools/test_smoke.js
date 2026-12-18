@@ -47,7 +47,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // swap and delete-with-tombstone
   await p.evaluate(() => { for (let i = 0; i < 3; i++) put({ id: 'k' + i, type: 'kudos', kid: 'river', by: 'kat', trait: 'kind', amt: 60, date: AZ.today(), at: Date.now() }); go('bank'); });
   await p.evaluate(() => { askWithdraw('river', 'screen', 1); const s = all('swap').find(x => x.status === 'asked'); patch(s.id, { status: 'ok', answeredBy: 'kat', answeredAt: Date.now() }); });
-  ok(await p.evaluate(() => bank('river').screen) === 30, 'withdraw Merit for 30 min screen time, once approved');
+  ok(await p.evaluate(() => bank('river').screen === blockMin()), 'withdraw Merit for one screen block, once approved');
   await p.evaluate(() => { del('k0'); }); await p.reload(); await p.waitForTimeout(300);
   ok(await p.evaluate(() => DB.records.k0.deleted === true && !get('k0')), 'delete is a tombstone and stays deleted after reload');
   // weekly fade

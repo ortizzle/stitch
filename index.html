@@ -284,7 +284,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v29 · tap a dot, fold the routines';
+const APP_VERSION = 'v30 · screen time in 45-min blocks';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -494,7 +494,7 @@ const SLOTS = [
 const slotOf = id => SLOTS.find(s => s.id === id) || SLOTS[3];
 const CAT_IC = { home: '🏠', hygiene: '🪥', school: '📚', body: '🏃', pets: '🐕', kitchen: '🍽️', room: '🛏️', heart: '💛', extra: '⭐', kind: '💛' };   // icons in her Bank statement
 const CATS = { home: 'Around the house', hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
-const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50, interestPct: 2, interestCapDollars: 0 };
+const DEFAULTS = { meritPerDollar: 50, meritPer30: 100, screenBlock: 45, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50, interestPct: 2, interestCapDollars: 0 };
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
   { id: 'clean', name: 'Clean' }, { id: 'scrapbook', name: 'Sticker scrapbook' }, { id: 'pencil', name: 'Colored pencil' }, { id: 'crochet', name: 'Crochet' },
@@ -1220,7 +1220,7 @@ function statement(kid, b) {   // her bank statement: this week, then older on r
 // in the bank (from usd/screen → merit, status 'ok' at once). Older swaps have no status and count as done.
 const WITHDRAW = [   // her three choices (Chris, Dec 17, 2026); add a row for a new reward
   { id: 'usd', label: 'Cash', icon: '💵', sub: 'for something you need', unit: () => settings().meritPerDollar, get: 100, step: '$1', ask: true },
-  { id: 'screen', label: 'Screen time', icon: '📺', sub: '30 min at a time, up to 2 h', unit: () => settings().meritPer30, get: 30, step: '30 min', ask: true, maxN: 4 },   // Chris: 30-minute steps only, at most 2 h a request
+  { id: 'screen', label: 'Screen time', icon: '📺', get sub() { return blockMin() + ' min at a time'; }, unit: () => settings().meritPer30, get get() { return blockMin(); }, get step() { return blockMin() + ' min'; }, ask: true, get maxN() { return Math.max(1, Math.floor(120 / blockMin())); } },   // Chris, Dec 18, 2026: 100 Merit for 45 min; still at most 2 h a request   // Chris: 30-minute steps only, at most 2 h a request
   { id: 'save', label: 'Savings', icon: '🎯', sub: 'for your big goal', unit: () => settings().meritPerDollar, get: 100, step: '$1', ask: false },
 ];
 const CASH_FOR = ['Book fair', 'A book', 'A toy', 'Something else'];
@@ -1229,7 +1229,8 @@ function swapOf(s) { return s.from ? { from: s.from, to: s.to, give: s.give, get
 function swapAmt(k, v) { return k === 'merit' ? v + ' Merit' : k === 'usd' ? money(v) : k === 'save' ? money(v) + ' in savings' : mins(v) + ' screen time'; }
 function wOpt(id) { return WITHDRAW.find(w => w.id === id); }
 function couldBe(merit) { return WITHDRAW.filter(w => w.id !== 'save').map(w => swapAmt(w.id, Math.floor(merit / w.unit()) * w.get)).join(' or '); }
-function perMinute() { return settings().meritPer30 / 30; }
+function blockMin() { return Math.max(15, settings().screenBlock || 45); }
+function screenLine() { const st = settings(); return st.meritPer30 + ' Merit for ' + blockMin() + ' min of screen time. That’s 2 short episodes or 1 longer one.'; }
 function askWithdraw(kid, to, n, why) {
   const w = wOpt(to), give = w.unit() * n, get = w.get * n, g = get_goal(kid);
   if (n < 1 || give > bank(kid).merit || (w.maxN && n > w.maxN)) return;
@@ -1288,7 +1289,7 @@ function withdrawCard(kid) {
   card.append(h('div', { class: 'between' }, h('b', { text: w.icon + ' ' + (w.id === 'save' ? (g ? 'Save for ' + g.title : 'Savings') : w.label) + ' · how much?' }), h('button', { class: 'btn link', onclick: () => { CTX.wd = null; render(); } }, 'Back')));
   if (w.id === 'screen') {
     card.append(stepper(mins(get), 'for ' + give + ' Merit', W.n, max, step),
-      h('div', { class: 'small', text: settings().meritPer30 + ' Merit for each 30 min (about one show), up to 2 h at a time. That’s ' + perMinute() + ' Merit a minute.' }));
+      h('div', { class: 'small', text: screenLine() }));   // Chris: the per-minute maths was too long
   } else card.append(stepper(money(get), 'for ' + give + ' Merit', W.n, max, step));
   if (w.id === 'usd') {
     W.for = W.for || '';
@@ -1318,8 +1319,8 @@ function walletCard(kid) {   // cash and screen time she was given: use it, save
   const b = bank(kid), rows = [];
   if (b.cents >= 100) rows.push(h('div', { class: 'between', style: 'gap:8px;flex-wrap:wrap' }, h('span', null, h('b', { text: money(b.cents) + ' cash' }), h('div', { class: 'small muted', text: 'Ask Mom or Dad when you want it' })),
     h('span', { class: 'row', style: 'gap:6px' }, h('button', { class: 'btn ghost', style: 'white-space:nowrap;border-color:var(--cash)', onclick: () => cashToSavings(kid, 100) }, 'Save $1'), h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'usd', 1) }, 'Back to Merit'))));
-  if (b.screen >= 30) rows.push(h('div', { class: 'between', style: 'gap:8px' }, h('span', null, h('b', { text: mins(b.screen) + ' screen time' }), h('div', { class: 'small muted', text: 'Book a weekend window below' })),
-    h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'screen', 1) }, 'Put 30 min back')));
+  if (b.screen >= blockMin()) rows.push(h('div', { class: 'between', style: 'gap:8px' }, h('span', null, h('b', { text: mins(b.screen) + ' screen time' }), h('div', { class: 'small muted', text: 'Book a weekend window below' })),
+    h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'screen', 1) }, 'Put ' + blockMin() + ' min back')));
   if (!rows.length) return null;
   return h('div', { class: 'card stack', style: 'gap:10px' }, h('b', { text: 'Yours to use' }), ...rows, h('div', { class: 'small muted', text: 'Back to Merit turns it into Merit again at the same rate.' }));
 }
@@ -1397,7 +1398,7 @@ function calcPlan(kid, meritWk, savePct, weeks) {
   const st = settings(), saveWk = Math.round(meritWk * savePct / 100 * 100 / st.meritPerDollar), spendMerit = Math.round(meritWk * (100 - savePct) / 100) * weeks;
   const pr = project(kid, saveWk, weeks), g = get_goal(kid);
   let goalWk = null; if (g && saveWk > 0) { let bal = Math.max(0, bank(kid).saved), n = 0; while (bal < g.cents && n < 520) { bal += saveWk; bal += interestFor(bal); n++; } goalWk = bal >= g.cents ? n : null; }
-  return { saveWk, saved: pr.bal, int: pr.int, spendMerit, cash: Math.floor(spendMerit / st.meritPerDollar) * 100, screen: Math.floor(spendMerit / st.meritPer30) * 30, goal: g, goalWk };
+  return { saveWk, saved: pr.bal, int: pr.int, spendMerit, cash: Math.floor(spendMerit / st.meritPerDollar) * 100, screen: Math.floor(spendMerit / st.meritPer30) * blockMin(), goal: g, goalWk };
 }
 function calcSheet(kid) {   // typed amounts (Chris: "calculators where they can enter in amounts") and a save/spend slider (Chris: "show what the variety of the merits can do")
   const all_ = weeklyMeritAll(kid), pace = weeklyMeritPace(kid), C = { merit: pace || Math.round(all_ * 0.8 / 10) * 10 || 300, pct: 50, weeks: 26 };
@@ -1426,7 +1427,7 @@ function calcSheet(kid) {   // typed amounts (Chris: "calculators where they can
         h('div', { class: 'row', style: 'gap:6px' },
           tile('🎯', money(Math.floor(C.merit * 100 / st.meritPerDollar)), 'saved', 'var(--cash)'),
           tile('💵', money(Math.floor(C.merit / st.meritPerDollar) * 100), 'cash', 'var(--cash)'),
-          tile('📺', mins(Math.floor(C.merit / st.meritPer30) * 30), 'screen time', 'var(--ac-ink, var(--ac))')),
+          tile('📺', mins(Math.floor(C.merit / st.meritPer30) * blockMin()), 'screen time', 'var(--ac-ink, var(--ac))')),
         h('div', { class: 'small muted', text: 'Or a mix. Your choice:' }));
       clear(sLab).append(h('span', { style: 'color:var(--cash)', text: '🎯 Save ' + saveM + ' (' + C.pct + '%)' }), h('span', { text: 'Spend ' + spendM + ' 💵📺' }));
       clear(res).append(
@@ -1435,7 +1436,7 @@ function calcSheet(kid) {   // typed amounts (Chris: "calculators where they can
         h('div', { class: 'small', text: r.int > 0 ? money(r.int) + ' of that is interest the bank paid you' : saveM ? 'Interest starts on your first Sunday' : 'Save some to start earning interest' }),
         h('div', { class: 'small', text: 'Plus ' + r.spendMerit.toLocaleString() + ' Merit to spend: ' + money(r.cash) + ' cash, or ' + mins(r.screen) + ' of screen time, or some of each' }),
         r.goal ? h('div', { class: 'small', style: 'font-weight:600', text: r.goalWk != null ? '🎯 You’d have ' + r.goal.title + ' in ' + plural(r.goalWk, 'week') + '.' : '🎯 Save a little to reach ' + r.goal.title + '.' }) : null);
-      note.textContent = 'Saving ' + saveM + ' Merit a week is ' + money(r.saveWk) + ' into savings (' + st.meritPerDollar + ' Merit = $1, ' + st.meritPer30 + ' Merit = 30 min). Interest is ' + st.interestPct + '% each Sunday on what’s saved. This is a plan, not a promise: what you earn depends on what you do.';
+      note.textContent = 'Saving ' + saveM + ' Merit a week is ' + money(r.saveWk) + ' into savings (' + st.meritPerDollar + ' Merit = $1, ' + st.meritPer30 + ' Merit = ' + blockMin() + ' min). Interest is ' + st.interestPct + '% each Sunday on what’s saved. This is a plan, not a promise: what you earn depends on what you do.';
     }
     out();
   });
@@ -2269,7 +2270,7 @@ PARENT_VIEWS.dash = function (app) {
 function claudeText(ids, R, st, pv) {   // plain words, no names of people outside the family
   const L = [], st_ = settings();
   L.push('I’m a parent. Here’s how my daughters did with their chores and routines in Stitch, our family task app, from ' + AZ.pretty(R.from) + ' to ' + AZ.pretty(R.to) + '. Help me understand it and suggest what to praise and what to talk with each of them about. Keep it encouraging and practical.');
-  L.push('How it works: tasks earn Merit; ' + st_.meritPerDollar + ' Merit = $1, ' + st_.meritPer30 + ' Merit = 30 min of weekend screen time. Savings earn ' + st_.interestPct + '% every Sunday.');
+  L.push('How it works: tasks earn Merit; ' + st_.meritPerDollar + ' Merit = $1, ' + st_.meritPer30 + ' Merit = ' + blockMin() + ' min of weekend screen time. Savings earn ' + st_.interestPct + '% every Sunday.');
   ids.forEach(id => { const s = st[id], p = pv[id], nm = person(id).name;
     L.push('', '## ' + nm);
     L.push('Merit earned: ' + s.merit + ' (the period before: ' + p.merit + ')' + (s.cents ? '; cash earned ' + money(s.cents) : '') + '.');
@@ -2493,7 +2494,7 @@ PARENT_VIEWS.settings = function (app) {
   // rates
   const st = settings();
   col.appendChild(h('div', { class: 'card stack' }, h('b', { text: 'Rates' }),
-    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for 30 min of screen', 'meritPer30', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Savings interest (% each Sunday)', 'interestPct', st), rateRow('Interest only on the first $ (0 = no cap)', 'interestCapDollars', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
+    rateRow('Merit for $1', 'meritPerDollar', st), rateRow('Merit for one screen block', 'meritPer30', st), rateRow('Screen block (min)', 'screenBlock', st), rateRow('Weekend screen cap (min)', 'screenCapMin', st), rateRow('On-time bonus', 'ontime', st), rateRow('Caught being kind', 'kudos', st), rateRow('Partial credit (% of full)', 'partialPct', st), rateRow('Savings interest (% each Sunday)', 'interestPct', st), rateRow('Interest only on the first $ (0 = no cap)', 'interestCapDollars', st), rateRow('Tutor: respect great', 'tRespGreat', st), rateRow('Tutor: respect OK', 'tRespOk', st), rateRow('Tutor: effort strong', 'tEffStrong', st), rateRow('Tutor: effort OK', 'tEffOk', st),
     h('label', { class: 'f' }, 'Tutor’s name (kept in your private family data)', h('input', { class: 'f', value: st.tutorName || '', placeholder: 'First name', onchange: e => { const cur = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { tutorName: e.target.value.trim() }) })); toast('Saved'); } })),
     h('div', { class: 'small muted', text: 'Cash isn’t capped. Rates apply from now on.' })));
   // sync
