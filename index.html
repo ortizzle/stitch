@@ -407,7 +407,7 @@ const SLOTS = [
   { id: 'anytime', label: 'Anytime today', end: 23 * 60 + 59 },
 ];
 const slotOf = id => SLOTS.find(s => s.id === id) || SLOTS[3];
-const CATS = { hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
+const CATS = { home: 'Around the house', hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
 const DEFAULTS = { meritPerDollar: 50, meritPer30: 150, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50, interestPct: 2, interestCapDollars: 0 };
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
@@ -436,6 +436,10 @@ const SEED_TASKS = [
   { id: 'clear_table', title: 'Clear the table', kids: ['river'], days: EVERY, slot: 'evening', merit: 5, cat: 'kitchen' },
   { id: 'dishes', title: 'Put away the dishes', kids: ['sedona'], days: EVERY, slot: 'evening', merit: 10, cat: 'kitchen' },
   { id: 'tidy', title: 'Tidy your room', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'room', how: 'Clothes in the hamper or put away, floor clear, desk clear.' },
+  // Trash and recycling (Chris, Dec 18, 2026): a window, not a day. It shows from 4 PM, goes out after 6 PM (the HOA rule) and closes at 7 AM
+  // the next morning, before school. After that she can still say she took it out (a parent confirms).
+  { id: 'trash', title: 'Take out the trash', kids: ['sedona'], days: [2], slot: 'evening', merit: 10, cat: 'home', icon: '🗑️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Bins to the curb after 6 PM, lid closed.' },
+  { id: 'recycle', title: 'Take out the recycling', kids: ['river'], days: [4], slot: 'evening', merit: 10, cat: 'home', icon: '♻️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Recycling bin to the curb after 6 PM, lid closed.' },
   { id: 'teeth_pm', title: 'Brush your teeth before bed', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
   { id: 'laundry', title: 'Do your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 20, cat: 'room' },
   { id: 'fold', title: 'Fold and put away your laundry', kids: ['sedona', 'river'], weekly: true, startDay: 6, dueDay: 0, merit: 30, cat: 'room', note: 'Full Merit by Sunday night, half on Monday.' },
@@ -449,6 +453,8 @@ const QUICK = [   // quick picks on the parent's Send sheet
   { title: 'Room reset', merit: 20, slot: 'evening', cat: 'room', est: 20, photo: true },
 ];
 function seedLibrary() {
+  // v28 (Chris, Dec 18, 2026): trash (Sedona, Tue night) and recycling (River, Thu night) for families already set up. Stamped old so an edit always wins.
+  if (get('seeded') && !DB.records.seeded_v28) { ['trash', 'recycle'].forEach(id => { if (!DB.records['task_' + id]) DB.records['task_' + id] = Object.assign({ type: 'task' }, SEED_TASKS.find(t => t.id === id), { id: 'task_' + id, active: true, updatedAt: 1 }); }); DB.records.seeded_v28 = { id: 'seeded_v28', type: 'flag', at: Date.now(), updatedAt: 1 }; changed(); }
   // v8 (Chris, Dec 16, 2026): the Pack is a check-in worth 1, the Wonder Jar earns 5
   if (get('seeded') && !get('seeded_v8')) { const pk = get('task_pack'); if (pk && pk.merit === 10) put(Object.assign({}, pk, { merit: 1, how: pk.how || SEED_TASKS.find(t => t.id === 'pack').how })); const jt = SEED_TASKS.find(t => t.id === 'jar'); if (!DB.records['task_jar']) put(Object.assign({ type: 'task' }, jt, { id: 'task_jar', active: true })); put({ id: 'seeded_v8', type: 'flag', at: Date.now() }); }
   if (get('seeded') && !get('seeded_how')) { SEED_TASKS.forEach(t => { const cur = get('task_' + t.id); if (cur && t.how && cur.how == null) put(Object.assign({}, cur, { how: t.how })); }); put({ id: 'seeded_how', type: 'flag', at: Date.now() }); }
@@ -457,7 +463,7 @@ function seedLibrary() {
   // Stamped "now", a phone that starts empty (joining, or storage that can't keep anything) re-seeded before it had pulled, and its
   // fresh defaults overwrote every parent's routine edits in the family Gist (Chris, Dec 17, 2026: "the hair routine … reverts").
   SEED_TASKS.forEach(t => { if (!DB.records['task_' + t.id]) DB.records['task_' + t.id] = Object.assign({ type: 'task' }, t, { id: 'task_' + t.id, active: true, updatedAt: 1 }); });
-  ['seeded', 'seeded_how', 'seeded_v8'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
+  ['seeded', 'seeded_how', 'seeded_v8', 'seeded_v28'].forEach(id => { if (!DB.records[id]) DB.records[id] = { id, type: 'flag', at: Date.now(), updatedAt: 1 }; });
   changed();
 }
 function tasks() { return all('task').filter(t => t.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)); }
@@ -476,7 +482,19 @@ function routineFor(t, kid, date) {
   }
   if (!t.days.includes(AZ.weekday(date))) return null;
   const id = 'd_' + t.id.replace(/^task_/, '') + '_' + kid + '_' + date;
-  return Object.assign({ id, type: 'inst', kind: 'routine', taskId: t.id, kid, date, title: t.title, merit: t.merit, by: t.by, slot: t.slot, cat: t.cat, auto: t.auto, target: t.target && t.target[kid], signoff: t.signoff, how: t.how, status: 'open' }, DB.records[id] && !DB.records[id].deleted ? DB.records[id] : {});
+  return Object.assign({ id, type: 'inst', kind: 'routine', taskId: t.id, kid, date, title: t.title, merit: t.merit, by: t.by, slot: t.slot, cat: t.cat, auto: t.auto, target: t.target && t.target[kid], signoff: t.signoff, how: t.how, win: t.win, icon: t.icon, status: 'open' }, DB.records[id] && !DB.records[id].deleted ? DB.records[id] : {});
+}
+// Where a window task stands right now: 'before' (its day, before 4 PM), 'open' (4 PM until 7 AM), 'closed' (after 7 AM the next morning)
+function winState(r, now) {
+  if (!r.win) return null; now = now || AZ.now();
+  const open = AZ.at(r.date, r.win.from), close = AZ.at(AZ.addDays(r.date, 1), r.win.until);
+  return now < open ? 'before' : now <= close ? 'open' : 'closed';
+}
+function winLine(r) {
+  const st = winState(r), nextMorning = AZ.dateKey(AZ.now()) !== r.date;
+  if (st === 'before') return 'Tonight · out after ' + AZ.hm12(r.win.after) + ' · +' + r.merit;
+  if (st === 'open') return nextMorning ? 'Before ' + AZ.hm12(r.win.until) + ' this morning!' : 'Out after ' + AZ.hm12(r.win.after) + ' · or before ' + AZ.hm12(r.win.until) + ' tomorrow';
+  return 'The window closed at ' + AZ.hm12(r.win.until) + '. Took it out? Tell Mom or Dad';
 }
 function forKid(r, kid) { return r.kid === kid; }   // an Extra offered to both has no kid until one of them takes it
 function isDone(r) { return r.status === 'done' || r.status === 'verified'; }
@@ -484,6 +502,7 @@ function isDone(r) { return r.status === 'done' || r.status === 'verified'; }
 function listFor(kid, date) {
   const out = [], seen = new Set();
   tasks().forEach(t => { const r = routineFor(t, kid, date); if (r) { out.push(r); seen.add(r.id); } });
+  if (date === AZ.today()) tasks().filter(t => t.win).forEach(t => { const y = routineFor(t, kid, AZ.addDays(date, -1)); if (y && !seen.has(y.id) && !excused(y) && !missed(y) && (!isDone(y) || (y.finishedAt && AZ.dateKey(y.finishedAt) === date))) { out.push(Object.assign({ winNext: true }, y)); seen.add(y.id); } });
   all('inst').forEach(r => {
     if (seen.has(r.id) || r.kind === 'routine' || r.kind === 'weekly' || !forKid(r, kid) || gone(r)) return;
     if (r.date === date) { out.push(r); return; }
@@ -798,7 +817,7 @@ function schoolCard(kid) {
 function claimSheet(r, kid) {
   sheet(r.title, (b, close) => {
     const m = h('input', { class: 'f', type: 'number', inputmode: 'numeric', placeholder: String(r.target || 20) });
-    if (r.auto !== 'pack') b.appendChild(h('label', { class: 'f' }, 'About how many minutes?', m));
+    if (r.auto && r.auto !== 'pack' && r.auto !== 'jar') b.appendChild(h('label', { class: 'f' }, 'About how many minutes?', m));
     b.appendChild(h('div', { class: 'small muted', text: 'Mom or Dad confirms it tonight, then the Merit counts.' }));
     b.appendChild(h('button', { class: 'btn big', onclick: () => { const mn = parseInt(m.value, 10) || null; patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', claimed: true, claimMin: mn, finishedAt: Date.now(), earned: r.merit })); close(); render(); toast('Sent to Mom and Dad to confirm'); } }, 'Tell Mom and Dad'));
   });
@@ -909,6 +928,7 @@ function itemRow(r, kid) {
   const sub = [];
   if (r.auto) sub.push(r.auto === 'pack' || r.auto === 'jar' ? 'Tap to open · checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min · tap to open · checks itself');
   if (r.kind === 'weekly' && !d) sub.push(AZ.today() <= r.due ? 'Full Merit through ' + AZ.dayName(r.due) : 'Half Merit today, last chance');
+  if (r.win && !d) sub.push(winLine(r));
   if (r.by && !d) sub.push('By ' + AZ.hm12(r.by) + ' for +' + settings().ontime + ' extra');
   if (d && r.quality === 'partial') sub.push(r.partialWhy ? 'Partial credit: ' + r.partialWhy : 'Partial credit · do it fully next time for all of it');
   if (r.note) sub.push(r.note);
@@ -929,6 +949,7 @@ function itemRow(r, kid) {
   return row;
 }
 function tapItem(r, kid) {
+  if (r.win && !isDone(r) && winState(r) === 'closed') { claimSheet(r, kid); return; }
   if (r.auto && !isDone(r)) { expectSheet(r, kid); return; }   // open the app, or say she did it another way (Chris, Dec 17, 2026)
   if (isDone(r)) { if (r.auto_done || r.verified) return; sheet(r.title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Marked done at ' + AZ.clock(r.finishedAt) + '.' })); b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { undoTask(r); close(); render(); } }, 'Not done yet · undo')); }); return; }
   if ((r.steps && r.steps.length) || r.est || r.photo || r.status === 'started') { go('task', { id: r.id }); return; }
@@ -1648,13 +1669,14 @@ function doneRow(r) {
 const SOON_MIN = 60;
 function deadlineAt(r) {
   if (r.kind === 'weekly') return AZ.at(r.due, '23:59');
+  if (r.win) return AZ.at(AZ.addDays(r.date, 1), r.win.until);
   if (r.by) return AZ.at(r.date, r.by);
   if (r.steps && r.steps.length) return lastStepAt(r);
   const e = slotOf(r.slot).end; return AZ.at(r.date, String(Math.floor(e / 60)).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0'));
 }
 function urgency(r) {
   if (isDone(r) || excused(r) || missed(r) || r.status === 'skipask') return null;
-  if (r.kind !== 'weekly' && (r.carried || r.date < AZ.today())) return 'late';   // a weekly task's cycle starts on an earlier day; only its due day counts
+  if (r.kind !== 'weekly' && !r.win && (r.carried || r.date < AZ.today())) return 'late';   // a weekly task's cycle starts on an earlier day; only its due day counts
   const left = deadlineAt(r) - AZ.now();
   return left < 0 ? 'late' : left <= SOON_MIN * 60000 ? 'soon' : null;
 }
@@ -1684,6 +1706,7 @@ function todoRow(r) {
   else if (r.status === 'started') meta.push('started ' + AZ.clock(r.startedAt));
   else if (r.status === 'rejected') meta.push('sent back: ' + (r.why || ''));
   if (r.kind === 'weekly') meta.push('due ' + AZ.dayName(r.due));
+  else if (r.win) meta.push(winState(r) === 'closed' ? 'window closed ' + AZ.hm12(r.win.until) : 'out after ' + AZ.hm12(r.win.after) + ' · by ' + AZ.hm12(r.win.until) + (r.winNext ? ' this morning' : ' tomorrow'));
   else if (r.by) meta.push((AZ.at(r.date, r.by) < Date.now() ? 'was due ' : 'by ') + AZ.hm12(r.by));
   else meta.push(slotOf(r.slot).label);
   if (r.auto) meta.push(r.auto === 'pack' || r.auto === 'jar' ? 'checks itself' : Math.round(autoProgress(r)) + ' of ' + (r.target || 20) + ' min');
@@ -1792,6 +1815,7 @@ function routineRow(t) {   // one line: the name, then only what differs from a 
   if (t.weekly) meta.push('shows ' + dayShort(t.startDay) + ', full Merit through ' + dayShort(t.dueDay));
   else if (daysLabel(t.days) !== 'Every day') meta.push(daysLabel(t.days));
   if (t.by) meta.push('by ' + AZ.hm12(t.by) + ' for +' + settings().ontime);
+  if (t.win) meta.push(AZ.hm12(t.win.from) + ' to ' + AZ.hm12(t.win.until) + ' next morning · out after ' + AZ.hm12(t.win.after));
   if (t.auto) meta.push('checks itself' + (t.target ? ' · ' + KIDS.filter(k => t.kids.includes(k.id) && t.target[k.id]).map(k => k.name + ' ' + t.target[k.id] + ' min').join(', ') : ''));
   if (t.signoff) meta.push('needs sign-off');
   return h('button', { class: 'item', style: 'min-height:48px', onclick: () => editTask(t) }, h('span', { class: 't' }, h('b', { text: t.title }), meta.length ? h('span', { text: meta.join(' · ') }) : null), h('span', { class: 'amt', text: '+' + t.merit }));
@@ -1811,7 +1835,9 @@ function editTask(t) {
       if (!f.weekly) {
         body.appendChild(h('div', { class: 'chips' }, DAYS3.map((d, i) => h('button', { class: 'chip' + ((f.days || []).includes(i) ? ' on' : ''), style: 'min-width:48px', onclick: () => { f.days = f.days.includes(i) ? f.days.filter(x => x !== i) : f.days.concat(i); draw(); } }, d))));
         body.appendChild(h('div', { class: 'chips' }, SLOTS.map(s => h('button', { class: 'chip' + (f.slot === s.id ? ' on' : ''), onclick: () => { f.slot = s.id; draw(); } }, s.label.replace(' today', '')))));
-        body.appendChild(h('label', { class: 'f' }, 'On-time bonus if done by (optional)', h('input', { class: 'f', type: 'time', value: f.by || '', onchange: e => { f.by = e.target.value || null; } })));
+        body.appendChild(h('button', { class: 'toggle' + (f.win ? ' on' : ''), onclick: () => { f.win = f.win ? null : { from: '16:00', after: '18:00', until: '07:00' }; if (f.win) { f.slot = 'evening'; f.by = null; } draw(); } }, 'Overnight window (like the trash)', h('i')));
+        if (f.win) body.appendChild(h('div', { class: 'row', style: 'gap:8px' }, ...[['Shows from', 'from'], ['Out after', 'after'], ['Closes next morning', 'until']].map(([l, k]) => h('label', { class: 'f', style: 'flex:1' }, l, h('input', { class: 'f', type: 'time', value: f.win[k], onchange: e => { f.win[k] = e.target.value || f.win[k]; } })))));
+        else body.appendChild(h('label', { class: 'f' }, 'On-time bonus if done by (optional)', h('input', { class: 'f', type: 'time', value: f.by || '', onchange: e => { f.by = e.target.value || null; } })));
       } else {
         body.appendChild(h('div', { class: 'row' }, h('label', { class: 'f', style: 'flex:1' }, 'Shows up on', h('select', { class: 'f', onchange: e => { f.startDay = +e.target.value; } }, DAYS3.map((d, i) => h('option', { value: i, selected: f.startDay === i }, d)))), h('label', { class: 'f', style: 'flex:1' }, 'Full Merit through', h('select', { class: 'f', onchange: e => { f.dueDay = +e.target.value; } }, DAYS3.map((d, i) => h('option', { value: i, selected: f.dueDay === i }, d))))));
         body.appendChild(h('div', { class: 'small muted', text: 'Half Merit the day after, then it stays on the list as owed.' }));
