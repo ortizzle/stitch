@@ -79,6 +79,11 @@ textarea.f{resize:vertical}
 .next .ti{font-family:var(--head);font-size:24px;font-weight:700;line-height:1.15}
 .note{background:var(--kid-soft);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
 .note b{display:block;font-size:12px;color:var(--kid-ink)}
+.notecard{background:var(--card);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;border:2px solid var(--coin);box-shadow:0 6px 18px rgba(40,30,90,.08)}
+.notecard .who{display:flex;gap:10px;align-items:center}
+.av{width:40px;height:40px;border-radius:50%;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;font-size:17px}
+.notecard .q{background:var(--merit-bg);border-radius:12px;padding:10px 12px;line-height:1.45;font-size:15px}
+.notecard textarea{min-height:44px}
 .banner{background:#12161F;color:#fff;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:center}
 .banner .small{color:#C9CCD8}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -828,6 +833,45 @@ function tutorKidCard(kid, date) {
   if (rep) return h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)),
     h('div', null, h('div', { style: 'font-weight:700', text: 'Tutoring report · +' + (rep.bonus || 0) }), h('div', { class: 'small', text: 'Respect: ' + (rep.respect === 'ok' ? 'OK' : rep.respect) + ' · Effort: ' + (rep.effort === 'ok' ? 'OK' : rep.effort) + (rep.note ? ' · “' + rep.note + '”' : '') })));
 }
+// ──── Notes from Mom and Dad (Chris, Dec 18, 2026: partial-credit notes were hidden; "they can reply, and then with the reply I can offer full credit and also just mark as read")
+// fb on an inst: { kind: 'partial' | 'redo' | 'note', text, by, at, seenAt, reply, replyAt, readAt, fullAt, fullSeen }
+const FB_DAYS = 7;
+function giveFb(x, kind, text) { x.fb = { kind, text: text || '', by: me(), at: Date.now() }; return x; }
+function fbOf(kid) { return all('inst').filter(r => r.fb && (r.kid === kid || r.claimedBy === kid)); }
+function notesFor(kid) { const cut = Date.now() - FB_DAYS * 864e5; return fbOf(kid).filter(r => (!r.fb.seenAt && r.fb.at > cut) || (r.fb.fullAt && !r.fb.fullSeen)).sort((a, b) => b.fb.at - a.fb.at); }
+function fbPatch(r, ch) { patch(r.id, Object.assign({}, stripVirtual(r), { fb: Object.assign({}, r.fb, ch) })); }
+function fbWhat(r) { const f = r.fb; return f.kind === 'partial' ? 'Partial credit · ' + fmtPay(r, r.earned || 0) + ' of ' + fmtPay(r, r.fullAmt != null ? r.fullAmt : r.earned || 0) : f.kind === 'redo' ? 'Back on your list' : 'For ' + (r.date === AZ.today() ? 'today' : AZ.dayName(r.date)); }
+function fbText(r) { const f = r.fb; return f.text || (f.kind === 'partial' ? 'Do it fully next time for all of it.' : f.kind === 'redo' ? 'Not quite done yet.' : ''); }
+function avatar(id, size) { const s = size || 40; return h('span', { class: 'av', 'aria-hidden': 'true', style: 'width:' + s + 'px;height:' + s + 'px;background:' + kidColor(id) }, person(id).title ? person(id).title[0] : person(id).name[0]); }
+function noteCard(r) {
+  const f = r.fb, who = person(f.by).title || person(f.by).name;
+  if (f.fullAt && !f.fullSeen) return h('div', { class: 'notecard' }, h('div', { class: 'who' }, avatar(f.fullBy || f.by), h('div', null, h('b', { text: (person(f.fullBy || f.by).title || who) + ' gave you full credit 🎉' }), h('div', { class: 'small muted', text: r.title + ' · ' + fmtPay(r, r.earned || 0) }))),
+    f.reply ? h('div', { class: 'small muted', text: 'After you wrote: “' + f.reply + '”' }) : null,
+    h('button', { class: 'btn', onclick: () => { fbPatch(r, { fullSeen: Date.now() }); confetti(); render(); } }, 'Yay!'));
+  const box = h('textarea', { class: 'f', rows: 1, placeholder: 'Write back to ' + who + ' (optional)', 'aria-label': 'Reply to ' + who });
+  const send = h('button', { class: 'btn ghost', style: 'flex:1', disabled: true, onclick: () => { const t = box.value.trim(); if (!t) return; fbPatch(r, { reply: t, replyAt: Date.now(), seenAt: f.seenAt || Date.now() }); render(); toast('Sent to ' + who); } }, 'Reply');
+  box.addEventListener('input', () => { send.disabled = !box.value.trim(); });
+  return h('div', { class: 'notecard' },
+    h('div', { class: 'who' }, avatar(f.by), h('div', null, h('b', { text: who + ' left you a note' }), h('div', { class: 'small muted', text: r.title + ' · ' + fbWhat(r) }))),
+    h('div', { class: 'q', text: '“' + fbText(r) + '”' }),
+    box, h('div', { class: 'row' }, send, h('button', { class: 'btn', style: 'flex:1', onclick: () => { fbPatch(r, { seenAt: Date.now() }); render(); } }, 'Got it 👍')));
+}
+function fbLine(r) {   // for parents: did she see it?
+  const f = r.fb; if (!f) return '';
+  if (f.fullAt) return 'full credit given';
+  if (f.reply) return 'she replied: “' + f.reply + '”' + (f.readAt ? ' · read' : '');
+  return f.seenAt ? 'saw your note ' + AZ.clock(f.seenAt) : 'note not seen yet';
+}
+function replyDecision(r) {
+  const f = r.fb, full = f.kind === 'partial' && r.quality === 'partial' && r.fullAmt != null;
+  return h('div', { class: 'card stack', style: 'gap:8px;border-left:6px solid ' + kidColor(r.kid) },
+    h('div', { class: 'small' }, swatch(r.kid), person(r.kid).name + ' wrote back about'), h('b', { style: 'font-size:16px', text: r.title }),
+    h('div', { class: 'small muted', text: 'Your note: “' + fbText(r) + '”' + (f.kind === 'partial' ? ' · partial credit ' + fmtPay(r, r.earned || 0) : '') }),
+    h('div', { class: 'note', text: '“' + f.reply + '”' }),
+    h('div', { class: 'row' }, full ? h('button', { class: 'btn good', style: 'flex:1', onclick: () => giveFull(r) }, 'Give full credit · ' + fmtPay(r, r.fullAmt)) : null,
+      h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => { fbPatch(r, { readAt: Date.now(), readBy: me() }); render(); toast('Marked as read'); } }, 'Mark as read')));
+}
+function giveFull(r) { const x = Object.assign({}, stripVirtual(r), { earned: r.fullAmt, fullAmt: null, quality: 'good', fb: Object.assign({}, r.fb, { fullAt: Date.now(), fullBy: me(), readAt: Date.now() }) }); patch(r.id, x); render(); toast('Full credit · ' + fmtPay(x, x.earned) + ' for ' + person(r.kid).name); }
 function expectSheet(r, kid) {
   const link = deepLink(r, kid);
   sheet(r.title, (b, close) => {
@@ -853,6 +897,7 @@ KID_VIEWS.today = function (app) {
     h('div', null, h('div', { class: 'muted small', text: AZ.dayName(today) + ' · ' + AZ.clock(PREVIEW ? AZ.at(today, String(Math.floor(PREVIEW_MIN / 60)).padStart(2, '0') + ':' + String(PREVIEW_MIN % 60).padStart(2, '0')) : Date.now()) }), h('h1', { text: person(kid).name })),
     h('button', { class: 'pill', style: 'border:0;min-height:44px', onclick: () => go('bank') }, coin(), b.merit + ' Merit', b.cents ? ' · ' + money(b.cents) : '')));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
+  notesFor(kid).forEach(r => col.appendChild(noteCard(r)));
   { const sc = summaryCard(kid, false); if (sc) col.appendChild(sc); }
   { const ic = interestCheer(kid); if (ic) col.appendChild(ic); }
   { const gm = goalMilestone(kid); if (gm) col.appendChild(gm); }
@@ -1401,9 +1446,10 @@ function needs() {
   all('inst').filter(r => r.status === 'passed').forEach(r => out.push({ kind: 'passed', rec: r }));
   all('inst').filter(r => r.status === 'skipask').forEach(r => out.push({ kind: 'skip', rec: r }));
   all('swap').filter(s => s.status === 'asked').forEach(s => out.push({ kind: 'withdraw', rec: s }));
+  all('inst').filter(r => r.fb && r.fb.reply && !r.fb.readAt && !r.fb.fullAt).forEach(r => out.push({ kind: 'reply', rec: r }));
   return out;
 }
-function needCard(x) { return x.kind === 'withdraw' ? withdrawDecision(x.rec) : x.kind === 'pitch' ? pitchDecision(x.rec) : x.kind === 'passed' ? passedDecision(x.rec) : x.kind === 'skip' ? skipDecision(x.rec) : screenDecision(x.rec); }
+function needCard(x) { return x.kind === 'reply' ? replyDecision(x.rec) : x.kind === 'withdraw' ? withdrawDecision(x.rec) : x.kind === 'pitch' ? pitchDecision(x.rec) : x.kind === 'passed' ? passedDecision(x.rec) : x.kind === 'skip' ? skipDecision(x.rec) : screenDecision(x.rec); }
 function passedDecision(r) {   // back to the parents: offer it to either girl (price editable), or drop it
   const usd = payKind(r) === 'usd', full = r.steps && r.steps.length ? r.steps[0].amt : r.merit;
   const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', style: 'width:96px', value: usd ? full / 100 : full, 'aria-label': usd ? 'Price in dollars' : 'Merit' });
@@ -1550,7 +1596,7 @@ function boostSheet(r) {
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', 'aria-label': 'Less', style: 'width:44px;padding:0', onclick: () => setA(amt - 5) }, '−'), val, h('button', { class: 'btn ghost', 'aria-label': 'More', style: 'width:44px;padding:0', onclick: () => setA(amt + 5) }, '+')),
       h('div', { class: 'row' }, h('button', { class: 'chip', style: 'flex:1', onclick: () => setA(r.merit) }, 'Usual'), h('button', { class: 'chip', style: 'flex:1', onclick: () => setA(r.merit * 3) }, 'Extra ×3'), h('button', { class: 'chip', style: 'flex:1', onclick: () => setA(r.merit * 5) }, 'Big job ×5')),
       h('div', { class: 'small muted', text: 'Tomorrow it goes back to the usual.' }),
-      h('button', { class: 'btn big', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { note: note.value.trim() || null, boost: amt === r.merit ? null : amt, sent: true, from: me() })); close(); render(); toast('Sent to ' + person(r.kid).name); } }, 'Send to ' + person(r.kid).name));
+      h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r), { note: note.value.trim() || null, boost: amt === r.merit ? null : amt, sent: true, from: me() }); if (x.note && x.note !== (r.fb && r.fb.text)) giveFb(x, 'note', x.note); patch(r.id, x); close(); render(); toast('Sent to ' + person(r.kid).name); } }, 'Send to ' + person(r.kid).name));
   });
 }
 function sendSheet(opts) {
@@ -1659,6 +1705,7 @@ function doneRow(r) {
   const meta = [AZ.clock(r.finishedAt)]; if (r.took != null) meta.push('took ' + mins(r.took)); if (r.auto_done) meta.push('by her app'); if (r.claimed) meta.push('she says without the app' + (r.claimMin ? ', ' + r.claimMin + ' min' : '')); if (r.byParent) meta.push('marked by ' + person(r.byParent).title);
   const wait = r.signoff && !r.signed;
   if (r.verified && !wait) meta.push('✓ ' + (r.quality === 'partial' ? 'partly' : 'checked'));
+  if (r.fb) meta.push(fbLine(r));
   const row = h('div', { class: 'item', style: 'flex-wrap:wrap' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null,
     h('span', { class: 't', style: r.verified && !wait ? 'cursor:pointer' : '', onclick: r.verified && !wait ? () => parentTaskSheet(r) : null }, h('b', { text: r.title }), h('span', { text: meta.join(' · ') })), h('span', { class: 'amt' + (payKind(r) === 'usd' ? ' cash' : ''), text: fmtPay(r, r.earned || 0) }));
   if (wait) row.appendChild(h('button', { class: 'btn good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { signed: true, signedBy: me(), verified: true, verifiedBy: me() })); render(); } }, 'Sign off'));
@@ -1705,6 +1752,7 @@ function todoRow(r) {
   if (r.status === 'skipask') meta.push('asked to skip: ' + (r.skipWhy || ''));
   else if (r.status === 'started') meta.push('started ' + AZ.clock(r.startedAt));
   else if (r.status === 'rejected') meta.push('sent back: ' + (r.why || ''));
+  if (r.fb && r.fb.kind === 'redo') meta.push(fbLine(r));
   if (r.kind === 'weekly') meta.push('due ' + AZ.dayName(r.due));
   else if (r.win) meta.push(winState(r) === 'closed' ? 'window closed ' + AZ.hm12(r.win.until) : 'out after ' + AZ.hm12(r.win.after) + ' · by ' + AZ.hm12(r.win.until) + (r.winNext ? ' this morning' : ' tomorrow'));
   else if (r.by) meta.push((AZ.at(r.date, r.by) < Date.now() ? 'was due ' : 'by ') + AZ.hm12(r.by));
@@ -1724,8 +1772,8 @@ function phoneLine(kid) {
 // Quality (Chris, Dec 16, 2026): good = full points, partly = partial credit, not quite = back on her list
 function rate(r, q, why) {
   const x = Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: q, partialWhy: q === 'partial' ? (why || '') : null });
-  if (q === 'partial') { x.fullAmt = r.fullAmt != null ? r.fullAmt : r.earned || 0; x.earned = Math.round(x.fullAmt * settings().partialPct / 100); }
-  else if (r.fullAmt != null) { x.earned = r.fullAmt; x.fullAmt = null; }
+  if (q === 'partial') { x.fullAmt = r.fullAmt != null ? r.fullAmt : r.earned || 0; x.earned = Math.round(x.fullAmt * settings().partialPct / 100); if (!r.fb || r.fb.kind !== 'partial' || (r.fb.text || '') !== (why || '')) giveFb(x, 'partial', why); }
+  else if (r.fullAmt != null) { x.earned = r.fullAmt; x.fullAmt = null; if (r.fb && r.fb.kind === 'partial' && !r.fb.fullAt) x.fb = Object.assign({}, r.fb, { fullAt: Date.now(), fullBy: me() }); }
   patch(r.id, x); render(); toast(q === 'partial' ? 'Partial credit · ' + fmtPay(x, x.earned) : 'Good · full ' + fmtPay(x, x.earned));
 }
 function partialSheet(r) {
@@ -1747,7 +1795,7 @@ function notQuite(r) {
   sheet('Not quite: ' + r.title, (b, close) => {
     const why = h('input', { class: 'f', placeholder: 'The cup holders still need wiping' });
     b.append(h('p', { class: 'muted', style: 'margin:0', text: 'It goes back on her list with your note, and the ' + fmtPay(r, r.earned || 0) + ' comes off until it’s done.' }), h('label', { class: 'f' }, 'What’s missing', why));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified', 'quality', 'fullAmt'].forEach(k => delete x[k]); x.status = 'open'; x.redone = (r.redone || 0) + 1; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); put(x); close(); render(); } }, 'Send it back'));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified', 'quality', 'fullAmt'].forEach(k => delete x[k]); x.status = 'open'; x.redone = (r.redone || 0) + 1; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); giveFb(x, 'redo', x.note); put(x); close(); render(); } }, 'Send it back'));
   });
 }
 function noSession(kid, date) {
