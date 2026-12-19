@@ -303,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v39 · confirm right on each item';
+const APP_VERSION = 'v40 · great or partly on one-offs';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1026,8 +1026,8 @@ function giveFb(x, kind, text) { x.fb = { kind, text: text || '', by: me(), at: 
 function fbOf(kid) { return all('inst').filter(r => r.fb && (r.kid === kid || r.claimedBy === kid)); }
 function notesFor(kid) { const cut = Date.now() - FB_DAYS * 864e5; return fbOf(kid).filter(r => (!r.fb.seenAt && r.fb.at > cut) || (r.fb.fullAt && !r.fb.fullSeen)).sort((a, b) => b.fb.at - a.fb.at); }
 function fbPatch(r, ch) { patch(r.id, Object.assign({}, stripVirtual(r), { fb: Object.assign({}, r.fb, ch) })); }
-function fbWhat(r) { const f = r.fb; return f.kind === 'nudge' ? 'A reminder' : f.kind === 'partial' ? 'Partial credit · ' + fmtPay(r, r.earned || 0) + ' of ' + fmtPay(r, r.fullAmt != null ? r.fullAmt : r.earned || 0) : f.kind === 'redo' ? 'Back on your list' : 'For ' + (r.date === AZ.today() ? 'today' : AZ.dayName(r.date)); }
-function fbText(r) { const f = r.fb; return f.text || (f.kind === 'partial' ? 'Do it fully next time for all of it.' : f.kind === 'redo' ? 'Not quite done yet.' : ''); }
+function fbWhat(r) { const f = r.fb; return f.kind === 'great' ? '⭐ Above and beyond · ' + fmtPay(r, r.bonus || 0) + ' bonus' : f.kind === 'nudge' ? 'A reminder' : f.kind === 'partial' ? 'Partial credit · ' + fmtPay(r, r.earned || 0) + ' of ' + fmtPay(r, r.fullAmt != null ? r.fullAmt : r.earned || 0) : f.kind === 'redo' ? 'Back on your list' : 'For ' + (r.date === AZ.today() ? 'today' : AZ.dayName(r.date)); }
+function fbText(r) { const f = r.fb; return f.text || (f.kind === 'great' ? 'Great job. That was above and beyond.' : f.kind === 'partial' ? 'Do it fully next time for all of it.' : f.kind === 'redo' ? 'Not quite done yet.' : ''); }
 function avatar(id, size) { const s = size || 40; return h('span', { class: 'av', 'aria-hidden': 'true', style: 'width:' + s + 'px;height:' + s + 'px;background:' + kidColor(id) }, person(id).title ? person(id).title[0] : person(id).name[0]); }
 function noteCard(r) {
   const f = r.fb, who = person(f.by).title || person(f.by).name;
@@ -1105,7 +1105,8 @@ KID_VIEWS.today = function (app) {
   // Next up
   const up = nextUp(list).filter(r => !winNow.includes(r)), queue = up.filter(r => !SKIP.has(r.id)), nx = queue[0] || up[0];
   if (nx) col.appendChild(nextCard(nx, kid));
-  if (nx && isTimedTask(nx) && !Local.get('how_kid_seen', '') && !PREVIEW && !PEEK) setTimeout(() => { if (!document.querySelector('.modal-overlay') && VIEW === 'today') howItWorksKid(nx); }, 600);   // once per phone, the first time she meets one
+  { const timed = nx && isTimedTask(nx) && howDue('how_timed'), oo = !timed && howDue('how_oneoff') && (list.some(r => oneOff(r)) || openExtras(kid).length || all('pitch').some(p => p.kid === kid) || all('inst').some(r => (r.kid === kid || r.claimedBy === kid) && oneOff(r) && r.date >= AZ.addDays(AZ.today(), -7)));
+    if (timed || oo) setTimeout(() => { if (!document.querySelector('.modal-overlay') && VIEW === 'today') timed ? howItWorksKid(nx) : oneOffHowKid(); }, 600); }   // a reminder, once a day for 3 days
   const sc = schoolCard(kid); if (sc) col.appendChild(sc);
   const tc = tutorKidCard(kid, today); if (tc) col.appendChild(tc);
   // Open extras (first to take it)
@@ -1158,6 +1159,20 @@ function nextCard(r, kid) {
 }
 // How a timed / “the sooner, the more” task works, in plain words (Chris, Dec 18, 2026: a pop-up for the girls, and one for the adults)
 function isTimedTask(r) { return !!((r.steps && r.steps.length) || r.est); }
+// Reminders (Chris, Dec 19, 2026: "keep putting up reminder pop ups for how pitches and one off tasks work. Just a few more times"): each pop-up shows by itself once a day, 3 days, per phone
+const HOW_TIMES = 3;
+function howDue(key) { return !PREVIEW && !PEEK && +(Local.get(key + '_n', '0') || 0) < HOW_TIMES && Local.get(key + '_d', '') !== AZ.today(); }
+function howSeen(key) { Local.set(key + '_n', String(+(Local.get(key + '_n', '0') || 0) + 1)); Local.set(key + '_d', AZ.today()); }
+function howRows(b, rows) { rows.forEach(([ic, t, d]) => b.appendChild(h('div', { class: 'howrow' }, h('span', { class: 'hi', 'aria-hidden': 'true', text: ic }), h('div', null, h('b', { text: t }), h('div', { class: 'small muted', text: d }))))); }
+function oneOffHowKid() {   // side quests and pitches, for the girls
+  sheet('Side quests and pitches', b => howRows(b, [
+    ['⚡', 'Side quests come from Mom or Dad.', 'A card pops up on your Today. Tap Let’s go, or I’ll take it if it’s for both of you: first to take it gets it.'],
+    ['💡', 'Pitch your own job.', 'In the Bank, tap Pitch a job, say what you’ll do and what it’s worth (most small jobs are about +20). Mom or Dad says Deal, counters, or Not now.'],
+    ['⏱', 'Some pay more the sooner you do them.', 'Tap ⓘ How this works on the task to see its times.'],
+    ['⭐', 'Do it really well and it can pay more.', 'Mom or Dad can add a bonus for going above and beyond, or give less if it isn’t done all the way. You’ll see a note either way.'],
+    ['🙋', 'Can’t do it?', 'Pass on it, and it goes back to Mom and Dad.']]));
+  howSeen('how_oneoff');
+}
 function howItWorksKid(r) {
   const lock = r.est ? Math.round(r.est * settings().lockFactor) : 0, steps = r.steps || [];
   sheet('How this one works', b => {
@@ -1169,10 +1184,11 @@ function howItWorksKid(r) {
     else if (steps.length) L.push(['⌛', 'After the last time, it’s gone.', 'Unless you already started it, then you can still finish.']);
     if (r.photo) L.push(['📷', 'It needs a photo.', 'Take one when you finish so Mom or Dad can see it.']);
     L.push(['🙋', 'Can’t do it?', canPass(r) ? 'Pass on it, and Mom or Dad can offer it to someone else.' : r.owed ? 'Talk to Mom or Dad.' : 'Ask to skip, and say why.']);
-    L.forEach(([ic, t, d]) => b.appendChild(h('div', { class: 'howrow' }, h('span', { class: 'hi', 'aria-hidden': 'true', text: ic }), h('div', null, h('b', { text: t }), h('div', { class: 'small muted', text: d })))));
+    if (oneOff(r)) L.push(['⭐', 'Quality counts.', 'Really well done can earn a bonus; not all the way done can earn less.']);
+    howRows(b, L);
     if (steps.length) b.appendChild(stepsBar(r));
   });
-  Local.set('how_kid_seen', '1');
+  howSeen('how_timed');
 }
 function howItWorksParent() {
   const f = settings().lockFactor;
@@ -1183,8 +1199,11 @@ function howItWorksParent() {
      ['📌', 'Owed', 'For a mess she made: after the last step it pays nothing but stays on her list until it’s done. Owed tasks can’t be passed or skipped.'],
      ['⌛', 'Not owed', 'After the last step it disappears if nobody started it. A started one can still be finished.'],
      ['👭', 'First to take it', 'Send to both girls and whoever taps I’ll take it gets it.'],
-     ['⚡', 'Side quest', 'Every task you send (except Owed) shows as a side quest: a card on her Today and its own category in reports.']]
+     ['⚡', 'Side quest', 'Every task you send (except Owed) shows as a side quest: a card on her Today, an indigo ring on Family, and its own category in reports.'],
+     ['💡', 'Pitches', 'She names the job and the tokens (it starts at +20). Deal puts it on her list (orange ring on Family); Counter offers another amount she can take or pass; Not now declines.'],
+     ['⭐', 'Grading one-offs', 'For a side quest or a pitch, Tonight’s check has Good, ⭐ Great (adds a bonus you pick, with a note) and Partly (you pick what it earns), plus Not quite.']]
       .forEach(([ic, t, d]) => b.appendChild(h('div', { class: 'howrow' }, h('span', { class: 'hi', 'aria-hidden': 'true', text: ic }), h('div', null, h('b', { text: t }), h('div', { class: 'small muted', text: d }))))); });
+  howSeen('how_parent');
 }
 function stepsBar(r) {
   const now = Date.now(), wrap = h('div', { class: 'stack', style: 'gap:6px' }), bar = h('div', { class: 'steps' }), lab = h('div', { class: 'between small muted' });
@@ -1207,6 +1226,7 @@ function itemRow(r, kid) {
   if (oneOff(r)) sub.unshift(ONE_OFF[oneOff(r)].tag);
   if (r.win && !d) sub.push(winLine(r));
   if (r.by && !d) sub.push('By ' + AZ.hm12(r.by) + ' for +' + settings().ontime + ' extra');
+  if (d && r.quality === 'great') sub.push('⭐ Above and beyond · ' + fmtPay(r, r.bonus || 0) + ' bonus');
   if (d && r.quality === 'partial') sub.push(r.partialWhy ? 'Partial credit: ' + r.partialWhy : 'Partial credit · do it fully next time for all of it');
   if (r.note) sub.push(r.note);
   if (r.carried) sub.push('From ' + AZ.pretty(r.date));
@@ -1292,6 +1312,7 @@ KID_VIEWS.bank = function (app) {   // direction B (Chris, Dec 18, 2026: "the ba
   // pitches first (Chris, Dec 18, 2026: "I want to see the girls do this more"), then her statement
   col.appendChild(h('div', { class: 'eyebrow', text: 'Want to earn more?' }));
   col.appendChild(h('button', { class: 'btn big', onclick: () => pitchSheet(kid) }, '⚡ Pitch a job'));
+  col.appendChild(h('button', { class: 'btn link', style: 'align-self:flex-start;min-height:40px;padding:0', onclick: () => oneOffHowKid() }, 'ⓘ How pitches and side quests work'));
   all('pitch').filter(p => p.kid === kid && (p.status === 'pending' || p.status === 'countered' || Date.now() - (p.at || 0) < 7 * 864e5)).sort((a, c) => c.at - a.at).slice(0, 3).forEach(p => col.appendChild(pitchRow(p, kid)));
   col.appendChild(statement(kid, b));
 };
@@ -1967,6 +1988,7 @@ function stepDay(st) {   // which day a price step ends: today, tomorrow or late
 }
 function whenStep(t) { const d = AZ.dateKey(t), today = AZ.today(); return AZ.clock(t) + (d === today ? '' : d === AZ.addDays(today, 1) ? ' tomorrow' : ' ' + AZ.dayName(d).slice(0, 3)); }
 function sendSheet(opts) {
+  if (howDue('how_parent') && parentMode()) setTimeout(() => howItWorksParent(), 350);   // a reminder over the send sheet, once a day for 3 days
   opts = opts || {};
   const f = { title: '', note: '', pay: 'merit', amt: 10, steps: false, s: [{ t: '', amt: 0 }, { t: '', amt: 0 }], owed: false, photo: false, est: null, who: opts.kid || 'sedona', slot: 'anytime' };
   sheet('Send a task', (b, close) => {
@@ -2074,7 +2096,7 @@ function slotIdx(r) { const i = SLOTS.findIndex(s => s.id === (r.slot || 'anytim
 function doneRow(r) {
   const meta = [AZ.clock(r.finishedAt)]; if (r.took != null) meta.push('took ' + mins(r.took)); if (r.auto_done) meta.push('by her app'); if (r.claimed) meta.push('she says without the app' + (r.claimMin ? ', ' + r.claimMin + ' min' : '')); if (r.byParent) meta.push('marked by ' + person(r.byParent).title);
   const wait = r.signoff && !r.signed;
-  if (r.verified && !wait) meta.push('✓ ' + (r.quality === 'partial' ? 'partly' : 'checked'));
+  if (r.verified && !wait) meta.push('✓ ' + (r.quality === 'partial' ? 'partly' : r.quality === 'great' ? 'great, +' + (r.bonus || 0) + ' bonus' : 'checked'));
   if (oneOff(r)) meta.unshift(oneOff(r) === 'pitch' ? '💡 her pitch' : '⚡ added');
   if (r.fb) meta.push(fbLine(r));
   const row = h('div', { class: 'item', style: 'flex-wrap:wrap' }, r.photoData ? h('img', { class: 'thumb', src: r.photoData, alt: 'Photo', onclick: () => sheet(r.title, b => b.appendChild(h('img', { class: 'photo', style: 'max-height:70vh', src: r.photoData, alt: 'Photo' }))) }) : null,
@@ -2142,9 +2164,9 @@ function phoneLine(kid) {
   return h('div', { class: 'small', style: 'padding:0 4px;color:' + (old ? 'var(--warn)' : 'var(--muted)'), text: nm + '’s phone last synced ' + when + (p.v ? ' · ' + String(p.v).split(' ·')[0] : '') + (old ? ' · open Stitch on her phone' : '') });
 }
 // Quality (Chris, Dec 16, 2026): good = full points, partly = partial credit, not quite = back on her list
-function rate(r, q, why) {
-  const x = Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: q, partialWhy: q === 'partial' ? (why || '') : null });
-  if (q === 'partial') { x.fullAmt = r.fullAmt != null ? r.fullAmt : r.earned || 0; x.earned = Math.round(x.fullAmt * settings().partialPct / 100); if (!r.fb || r.fb.kind !== 'partial' || (r.fb.text || '') !== (why || '')) giveFb(x, 'partial', why); }
+function rate(r, q, why, amt) {
+  const x = Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: q, partialWhy: q === 'partial' ? (why || '') : null, bonus: null });
+  if (q === 'partial') { x.fullAmt = r.fullAmt != null ? r.fullAmt : r.earned || 0; x.earned = amt != null ? amt : Math.round(x.fullAmt * settings().partialPct / 100); if (!r.fb || r.fb.kind !== 'partial' || (r.fb.text || '') !== (why || '')) giveFb(x, 'partial', why); }
   else if (r.fullAmt != null) { x.earned = r.fullAmt; x.fullAmt = null; if (r.fb && r.fb.kind === 'partial' && !r.fb.fullAt) x.fb = Object.assign({}, r.fb, { fullAt: Date.now(), fullBy: me() }); }
   patch(r.id, x); render(); toast(q === 'partial' ? 'Partial credit · ' + fmtPay(x, x.earned) : 'Good · full ' + fmtPay(x, x.earned));
 }
@@ -2153,17 +2175,41 @@ function photoAsk() {   // a toggle: "Ask her for a photo" (v31)
   t.on = () => t.classList.contains('on'); return t;
 }
 function partialSheet(r) {
-  const amt = Math.round((r.fullAmt != null ? r.fullAmt : r.earned || 0) * settings().partialPct / 100);
+  const full = r.fullAmt != null ? r.fullAmt : r.earned || 0; let amt = Math.round(full * settings().partialPct / 100);
   sheet('Partly: ' + r.title, (b, close) => {
     const why = h('input', { class: 'f', placeholder: 'Pillows still on the floor', value: r.partialWhy || '' }), ph = photoAsk();
-    b.append(h('p', { class: 'muted', style: 'margin:0', text: person(r.kid).name + ' gets ' + fmtPay(r, amt) + ' and sees your note, so she knows how to get all of it next time.' }), h('label', { class: 'f' }, 'What would make it full credit? (optional)', why));
+    const btnTxt = () => 'Give ' + fmtPay(r, amt), give = h('button', { class: 'btn big' });
+    if (isGradable(r)) b.append(h('p', { class: 'muted', style: 'margin:0', text: 'Below the standard: pick what it earns (full was ' + fmtPay(r, full) + '). She sees your note.' }), gradeAmtBox(r, amt, full, v => { amt = v; give.textContent = btnTxt(); }));
+    else b.append(h('p', { class: 'muted', style: 'margin:0', text: person(r.kid).name + ' gets ' + fmtPay(r, amt) + ' and sees your note, so she knows how to get all of it next time.' }));
+    b.appendChild(h('label', { class: 'f' }, 'What would make it full credit? (optional)', why));
     b.append(ph, h('div', { class: 'small muted', text: 'With a photo she can show you it’s fixed; you can then give full credit.' }));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); rate(r, 'partial', why.value.trim()); if (ph.on()) { const y = get(r.id); fbPatch(y, { photo: true }); } } }, 'Give ' + fmtPay(r, amt)));
+    give.textContent = btnTxt(); give.addEventListener('click', () => { close(); rate(r, 'partial', why.value.trim(), amt); if (ph.on()) { const y = get(r.id); fbPatch(y, { photo: true }); } }); b.appendChild(give);
+  });
+}
+function isGradable(r) { return !!oneOff(r); }   // side quests and pitched jobs: the amount can go up or down with the quality (Chris, Dec 19, 2026)
+function gradeAmtBox(r, start, max, onSet) {   // a stepper in tokens (5s) or dollars (50¢)
+  const usd = payKind(r) === 'usd', step = usd ? 50 : 5, box = h('div'); let v = start;
+  const draw = () => { clear(box).appendChild(stepper(fmtPay(r, v), usd ? '' : 'tokens', v + 1, max == null ? 1e9 : max + 1, d => { v = Math.max(0, Math.min(max == null ? 1e9 : max, v + d * step)); onSet(v); draw(); })); };
+  onSet(v); draw(); return box;
+}
+function greatSheet(r) {   // above and beyond: a bonus on top, and a note she sees
+  const base = r.fullAmt != null ? r.fullAmt : r.earned || 0, usd = payKind(r) === 'usd', step = usd ? 50 : 5;
+  let bonus = Math.max(step, Math.round(base * 0.25 / step) * step);
+  sheet('⭐ Great: ' + r.title, (b, close) => {
+    const why = h('input', { class: 'f', placeholder: 'You did the baseboards too!' });
+    b.append(h('p', { class: 'muted', style: 'margin:0', text: 'Above and beyond: ' + person(r.kid).name + ' gets the ' + fmtPay(r, base) + ' plus a bonus, and sees your note.' }), h('div', { class: 'small', style: 'font-weight:700', text: 'Bonus' }),
+      gradeAmtBox(r, bonus, null, v => { bonus = v; }), h('label', { class: 'f' }, 'What made it great? (optional)', why),
+      h('button', { class: 'btn big good', onclick: () => { close(); const x = Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: 'great', fullAmt: base, earned: base + bonus, bonus, partialWhy: null }); giveFb(x, 'great', why.value.trim()); patch(r.id, x); confetti(); render(); toast('Great · ' + fmtPay(x, x.earned) + ' with a ' + fmtPay(x, bonus) + ' bonus'); } }, 'Give the bonus'));
   });
 }
 function rateRow3(r) {
   if (r.auto_done) return h('div', { class: 'row', style: 'width:100%;gap:6px;margin-top:6px' },   // her app checked it: OK right here, or Not quite (Chris, Dec 18, 2026: act on each item)
     h('button', { class: 'btn ghost', style: 'flex:2;padding:0 6px;color:var(--good);font-weight:800', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me() })); render(); toast('Confirmed · ' + r.title); } }, '✓ OK'),
+    h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px;color:var(--bad)', onclick: () => notQuite(r) }, 'Not quite'));
+  if (isGradable(r)) return h('div', { class: 'row', style: 'width:100%;gap:6px;margin-top:6px;flex-wrap:wrap' },
+    h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px', onclick: () => rate(r, 'good') }, 'Good'),
+    h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px;color:#8A5A00;font-weight:800', onclick: () => greatSheet(r) }, '⭐ Great'),
+    h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px', onclick: () => partialSheet(r) }, 'Partly'),
     h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px;color:var(--bad)', onclick: () => notQuite(r) }, 'Not quite'));
   return h('div', { class: 'row', style: 'width:100%;gap:6px;margin-top:6px' },
     h('button', { class: 'btn ghost', style: 'flex:1;padding:0 6px', onclick: () => rate(r, 'good') }, 'Good'),
@@ -2515,7 +2561,7 @@ function statusOf(r) {
   if (r.status === 'passed') return 'Passed' + (r.passWhy ? ': ' + r.passWhy : '');
   if (!isDone(r)) return r.kind === 'routine' && r.date < AZ.today() ? 'Missed' : 'Not done yet';
   const how = r.auto_done ? 'by her app' : r.byParent ? 'marked by ' + person(r.byParent).title : r.claimed ? 'she said, without the app' + (r.verified ? '' : ' · not confirmed') : r.verified ? 'checked ✓' : 'self-checked';
-  return 'Done ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + ' · ' + how + (r.redone ? ' · redone' : '') + (r.quality === 'partial' ? ' · partly' : r.quality === 'good' ? ' · good' : '');
+  return 'Done ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + ' · ' + how + (r.redone ? ' · redone' : '') + (r.quality === 'partial' ? ' · partly' : r.quality === 'great' ? ' · great (+' + (r.bonus || 0) + ' bonus)' : r.quality === 'good' ? ' · good' : '');
 }
 function catSheet(kid, rows, c) {
   const list = rows.filter(r => (r.cat || 'extra') === c).sort((a, b) => (a.finishedAt ? AZ.dateKey(a.finishedAt) : a.date).localeCompare(b.finishedAt ? AZ.dateKey(b.finishedAt) : b.date) || a.title.localeCompare(b.title));
@@ -2544,7 +2590,7 @@ function timingList(kid) {
   return wrap;
 }
 // Quality over time: each rated task's verdicts, oldest → newest (a redo counts as its first verdict)
-const Q = { good: { label: 'Good', color: 'var(--good)', s: 2 }, partial: { label: 'Partly', color: 'var(--warn)', s: 1 }, redo: { label: 'Redone', color: 'var(--bad)', s: 0 } };
+const Q = { great: { label: 'Great', color: '#B8860B', s: 3 }, good: { label: 'Good', color: 'var(--good)', s: 2 }, partial: { label: 'Partly', color: 'var(--warn)', s: 1 }, redo: { label: 'Redone', color: 'var(--bad)', s: 0 } };
 function verdict(r) { return r.redone ? 'redo' : r.quality; }
 function qualityOf(kid) { const by = {}; all('inst').filter(r => r.kid === kid && verdict(r) && r.finishedAt).sort((a, b) => a.finishedAt - b.finishedAt).forEach(r => (by[r.title] = by[r.title] || []).push(r)); return by; }
 function qualityTrend(list) {

@@ -60,7 +60,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   for (const v of ['family', 'check', 'library', 'report', 'settings']) { await p.evaluate(v => go(v), v); await p.waitForTimeout(150); ok(await p.locator('#app h1').count() > 0, 'parent screen renders: ' + v); }
   await p.evaluate(() => go('check'));
   ok(await p.locator('text=Organize the garage shelves').count() > 0, 'pitch waits in tonight\'s check');
-  await p.evaluate(() => go('family')); await p.click('text=+ Send a task'); await p.waitForTimeout(200);
+  await p.evaluate(() => { Local.set('how_parent_n', '3'); go('family'); }); await p.click('text=+ Send a task'); await p.waitForTimeout(200);
   ok(await p.locator('.modal-box >> text=Quick picks').count() > 0, 'send sheet opens');
   await p.click('.modal-box [aria-label="Close"]');
   // wide content check at 390px

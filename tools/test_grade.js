@@ -1,0 +1,54 @@
+// Side quests and pitches can pay more or less with the quality, and the "how it works" pop-ups come back a few times (v40). node tools/test_grade.js [port]
+const { chromium } = require('playwright');
+const PORT = process.argv[2] || 4520, URL = `http://localhost:${PORT}/index.html`;
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(String(e)));
+  await p.goto(URL); await p.waitForTimeout(400);
+  await p.click('.modal-box button:has-text("Chris")'); await p.waitForTimeout(300);
+  await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove());
+    const t = Date.now();
+    put({ id: 'x_q1', type: 'inst', kind: 'extra', kid: 'sedona', title: 'Wash the car', merit: 40, earned: 40, date: AZ.today(), slot: 'anytime', sent: t, from: 'chris', cat: 'quest', quest: true, status: 'done', finishedAt: t });
+    put({ id: 'x_p1', type: 'inst', kind: 'extra', kid: 'river', title: 'Sort the garage shelf', merit: 20, earned: 20, date: AZ.today(), slot: 'anytime', sent: t, from: 'chris', cat: 'pitch', pitch: 'p1', status: 'done', finishedAt: t });
+    PARENT_UNLOCKED = true; go('check'); });
+  await p.waitForTimeout(200);
+  const row = '.item:has-text("Wash the car")';
+  ok(await p.locator(row + ' button:has-text("⭐ Great")').count() === 1 && await p.locator(row + ' button:has-text("Partly")').count() === 1, 'a side quest gets Good / ⭐ Great / Partly / Not quite');
+  await p.click(row + ' button:has-text("⭐ Great")'); await p.waitForTimeout(150);
+  ok(/plus a bonus/.test(await p.locator('.modal-box').last().innerText()), 'Great asks for a bonus');
+  await p.locator('.modal-box').last().locator('input.f').fill('You did the wheels too!');
+  await p.click('.modal-box button:has-text("Give the bonus")'); await p.waitForTimeout(200);
+  const q = await p.evaluate(() => get('x_q1'));
+  ok(q.quality === 'great' && q.bonus === 10 && q.earned === 50 && q.fullAmt === 40, 'Great pays the base plus a bonus (40 + 10) ' + JSON.stringify([q.earned, q.bonus]));
+  ok(q.fb && q.fb.kind === 'great' && /wheels/.test(q.fb.text), 'she gets a note saying why');
+  const prow = '.item:has-text("Sort the garage shelf")';
+  await p.click(prow + ' button:has-text("Partly")'); await p.waitForTimeout(150);
+  ok(/pick what it earns/.test(await p.locator('.modal-box').last().innerText()), 'Partly on a pitch picks the amount');
+  await p.locator('.modal-box').last().locator('button[aria-label="Less"]').click(); await p.waitForTimeout(80);
+  await p.click('.modal-box button:has-text("Give")'); await p.waitForTimeout(200);
+  const r = await p.evaluate(() => get('x_p1'));
+  ok(r.quality === 'partial' && r.earned === 5 && r.fullAmt === 20, 'Partly pays what the parent picked (10 − 5 = 5) ' + r.earned);
+  // her side: the great note and the one-off explainer
+  await p.evaluate(() => { Local.set('me', 'sedona'); PARENT_UNLOCKED = false; go('today'); }); await p.waitForTimeout(900);
+  const t1 = await p.locator('.modal-box').innerText().catch(() => '');
+  ok(/Side quests and pitches/.test(t1) && /bonus/.test(t1), 'her Today explains side quests and pitches');
+  await p.evaluate(() => document.querySelectorAll('.modal-overlay').forEach(o => o.remove()));
+  ok(/Above and beyond/.test(await p.locator('#app').innerText()), 'she sees “Above and beyond”');
+  await p.evaluate(() => render()); await p.waitForTimeout(900);
+  ok(await p.locator('.modal-box').count() === 0, 'not again the same day');
+  const n = await p.evaluate(() => { Local.set('how_oneoff_d', '2000-01-01'); render(); return Local.get('how_oneoff_n'); });
+  await p.waitForTimeout(900);
+  ok(n === '1' && /Side quests and pitches/.test(await p.locator('.modal-box').innerText().catch(() => '')), 'it comes back the next day');
+  await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove()); Local.set('how_oneoff_n', '3'); Local.set('how_oneoff_d', '2000-01-01'); render(); }); await p.waitForTimeout(900);
+  ok(await p.locator('.modal-box').count() === 0, 'and stops after 3 days');
+  await p.evaluate(() => go('bank')); await p.waitForTimeout(150);
+  await p.click('button:has-text("How pitches and side quests work")'); await p.waitForTimeout(150);
+  ok(/Pitch your own job/.test(await p.locator('.modal-box').innerText()), 'the Bank keeps a link to it');
+  // parents: the reminder over Send a task
+  await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove()); Local.set('me', 'chris'); PARENT_UNLOCKED = true; go('family'); sendSheet({ kid: 'river' }); }); await p.waitForTimeout(700);
+  const pt = await p.locator('.modal-box').last().innerText();
+  ok(/Grading one-offs/.test(pt) && /Pitches/.test(pt), 'parents get a reminder with pitches and grading');
+  ok(errs.length === 0, 'no JS errors ' + JSON.stringify(errs));
+  await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
+})();

@@ -8,7 +8,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.clock.install({ time: new Date('2026-12-19T02:30:00Z') });
   await p.goto(URL); await p.waitForTimeout(400);
   await p.click('.modal-box button:has-text("Chris")'); await p.waitForTimeout(300);
-  await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove()); PARENT_UNLOCKED = true; go('family'); sendSheet({ kid: 'sedona' }); }); await p.waitForTimeout(200);
+  await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove()); PARENT_UNLOCKED = true; Local.set('how_parent_n', '3'); go('family'); sendSheet({ kid: 'sedona' }); }); await p.waitForTimeout(200);
   await p.fill('.modal-box input.f >> nth=0', 'Clean out the car');
   await p.click('.modal-box button:has-text("The sooner, the more it pays")'); await p.waitForTimeout(100);
   ok(await p.locator('.modal-box select[aria-label="Day"]').count() === 2, 'each step has a day');
