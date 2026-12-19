@@ -303,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v42 · finished first, photo after';
+const APP_VERSION = 'v43 · bins out and back in';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -543,8 +543,11 @@ const SEED_TASKS = [
   { id: 'tidy', title: 'Tidy your room', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'room', how: 'Clothes in the hamper or put away, floor clear, desk clear.' },
   // Trash and recycling (Chris, Dec 18, 2026): a window, not a day. It shows from 4 PM, goes out after 6 PM (the HOA rule) and closes at 7 AM
   // the next morning, before school. After that she can still say she took it out (a parent confirms).
-  { id: 'trash', title: 'Take out the trash', kids: ['sedona'], days: [2], slot: 'evening', merit: 10, cat: 'home', icon: '🗑️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Bins to the curb after 6 PM, lid closed.' },
-  { id: 'recycle', title: 'Take out the recycling', kids: ['river'], days: [4], slot: 'evening', merit: 10, cat: 'home', icon: '♻️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Recycling bin to the curb after 6 PM, lid closed.' },
+  { id: 'trash', title: 'Take out the trash', kids: ['river'], days: [2], slot: 'evening', merit: 10, cat: 'home', icon: '🗑️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Bins to the curb after 6 PM, lid closed.' },
+  { id: 'recycle', title: 'Take out the recycling', kids: ['sedona'], days: [4], slot: 'evening', merit: 10, cat: 'home', icon: '♻️', win: { from: '16:00', after: '18:00', until: '07:00' }, how: 'Recycling bin to the curb after 6 PM, lid closed.' },
+  // Out and back in (Chris, Dec 19, 2026): River takes the trash out and Sedona brings it in; Sedona takes the recycling out and River brings it in, at the end of pickup day
+  { id: 'trashin', title: 'Bring in the trash bin', kids: ['sedona'], days: [3], slot: 'evening', merit: 5, cat: 'home', icon: '🗑️', how: 'After pickup, roll the trash bin back from the curb to its spot.' },
+  { id: 'recyclein', title: 'Bring in the recycling bin', kids: ['river'], days: [5], slot: 'evening', merit: 5, cat: 'home', icon: '♻️', how: 'After pickup, roll the recycling bin back from the curb to its spot.' },
   { id: 'floss', title: 'Floss 🧵', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
   { id: 'mouthwash', title: 'Mouthwash swish 🫧', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
   { id: 'teeth_pm', title: 'Teeth sparkling before bed ✨', kids: ['sedona', 'river'], days: EVERY, slot: 'evening', merit: 5, cat: 'hygiene' },
@@ -575,6 +578,15 @@ function migrateV34() {   // notes given before v28 (Partly, Not quite) had no n
     if (r.quality === 'partial') put(Object.assign({}, r, { fb: { kind: 'partial', text: r.partialWhy || '', by: r.verifiedBy || 'chris', at: when } }));
     else if (r.redone && r.status === 'open' && r.note) put(Object.assign({}, r, { fb: { kind: 'redo', text: r.note, by: r.verifiedBy || 'chris', at: when } })); });
   put({ id: 'seeded_v34', type: 'flag', at: Date.now() });
+}
+function migrateV43() {   // Chris, Dec 19, 2026: River takes the trash out, Sedona brings it in; Sedona takes the recycling out, River brings it in (end of pickup day)
+  if (!get('seeded') || get('seeded_v43')) return;
+  [['trash', 'river', 'trashin'], ['recycle', 'sedona', 'recyclein']].forEach(([id, kid, inId]) => {
+    const t = get('task_' + id); if (t) put(Object.assign({}, t, { kids: [kid] }));
+    if (!DB.records['task_' + inId]) { const seed = SEED_TASKS.find(x => x.id === inId), out = t && t.days && t.days.length ? t.days : null;
+      put(Object.assign({ type: 'task' }, seed, { id: 'task_' + inId, active: true }, out ? { days: out.map(d => (d + 1) % 7) } : {})); }   // the day after it goes out
+  });
+  put({ id: 'seeded_v43', type: 'flag', at: Date.now() });
 }
 function migrateV38() {   // pitch deals made before v38 were filed under Side quests
   if (!get('seeded') || get('seeded_v38')) return;
@@ -2919,7 +2931,7 @@ async function boot() {
   if (!PREVIEW) {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); migrateV38(); }
+    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); }
     accrueInterest(); driveCheck();
     render();
   }
@@ -2931,7 +2943,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
   const id = realMe(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); if (!isParent(id)) applyAuto(id); }
+  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); if (!isParent(id)) applyAuto(id); }
   accrueInterest(); driveCheck();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();
