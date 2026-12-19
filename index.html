@@ -303,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v41 · timer photos stick';
+const APP_VERSION = 'v42 · finished first, photo after';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -663,7 +663,10 @@ function payNow(r, at) {
 function stepAfter(r, amt) { if (!r.steps) return 0; const i = r.steps.findIndex(s => s.amt === amt); return i >= 0 && r.steps[i + 1] ? r.steps[i + 1].amt : 0; }
 function payKind(r) { return r.pay === 'usd' ? 'usd' : 'merit'; }
 function fmtPay(r, amt) { return payKind(r) === 'usd' ? money(amt) : '+' + amt; }
-function counts(r) { return isDone(r) && !(r.signoff && !r.signed) && !(r.claimed && !r.verified); }   // "I did it without the app" waits for a parent
+function counts(r) { return isDone(r) && !(r.signoff && !r.signed) && !(r.claimed && !r.verified) && !photoOwed(r); }
+function photoOwed(r) { return isDone(r) && !!r.photoDue && !r.photoData && !r.verified; }   // Finished first, the photo after (Chris, Dec 19, 2026): the tokens wait for it, or for a parent's confirm
+function photosOwed(kid) { return all('inst').filter(r => (r.kid === kid || r.claimedBy === kid) && photoOwed(r) && r.finishedAt > Date.now() - 7 * 864e5); }
+function addPhoto(r, d) { if (!d) { toast('That photo didn’t load. Try again'); return; } const cur = get(r.id) || r; const x = Object.assign({}, stripVirtual(cur), { photoData: d, photoAt: Date.now() }); if (isDone(cur) && cur.fb && cur.fb.photo) x.fb = Object.assign({}, cur.fb, { photoData: d, photoAt: Date.now(), readAt: null }); patch(r.id, x); render(); toast(isDone(cur) ? 'Photo added ✓ ' + fmtPay(cur, cur.earned || 0) + ' is yours' : 'Photo added ✓ Now tap Finished'); }   // "I did it without the app" waits for a parent
 function excused(r) { return r.status === 'excused'; }
 function missed(r) { return r.status === 'missed'; }   // a parent marked it “didn't do” (Chris, Dec 18, 2026: swipe right on Tonight)
 function gone(r) { return r.status === 'passed' || r.status === 'dropped'; }   // she passed on it (it went back to the parents) or a parent dropped it
@@ -1029,6 +1032,12 @@ function fbPatch(r, ch) { patch(r.id, Object.assign({}, stripVirtual(r), { fb: O
 function fbWhat(r) { const f = r.fb; return f.kind === 'great' ? '⭐ Above and beyond · ' + fmtPay(r, r.bonus || 0) + ' bonus' : f.kind === 'nudge' ? 'A reminder' : f.kind === 'partial' ? 'Partial credit · ' + fmtPay(r, r.earned || 0) + ' of ' + fmtPay(r, r.fullAmt != null ? r.fullAmt : r.earned || 0) : f.kind === 'redo' ? 'Back on your list' : 'For ' + (r.date === AZ.today() ? 'today' : AZ.dayName(r.date)); }
 function fbText(r) { const f = r.fb; return f.text || (f.kind === 'great' ? 'Great job. That was above and beyond.' : f.kind === 'partial' ? 'Do it fully next time for all of it.' : f.kind === 'redo' ? 'Not quite done yet.' : ''); }
 function avatar(id, size) { const s = size || 40; return h('span', { class: 'av', 'aria-hidden': 'true', style: 'width:' + s + 'px;height:' + s + 'px;background:' + kidColor(id) }, person(id).title ? person(id).title[0] : person(id).name[0]); }
+function photoDueCard(r) {   // one more step: the photo for a task she already finished
+  return h('div', { class: 'card stack', style: 'gap:8px;border:2px solid var(--warn)' },
+    h('div', { class: 'small', style: 'font-weight:800;color:var(--warn)', text: '📷 One more step' }),
+    h('div', null, h('b', { text: r.title }), h('div', { class: 'small muted', text: 'Finished ' + (AZ.dateKey(r.finishedAt) === AZ.today() ? AZ.clock(r.finishedAt) : AZ.dayName(AZ.dateKey(r.finishedAt))) + '. Add the photo and ' + fmtPay(r, r.earned || 0) + ' is yours.' })),
+    photoButton('Add the photo', d => addPhoto(r, d)));
+}
 function noteCard(r) {
   const f = r.fb, who = person(f.by).title || person(f.by).name;
   if (f.fullAt && !f.fullSeen) return h('div', { class: 'notecard' }, h('div', { class: 'who' }, avatar(f.fullBy || f.by), h('div', null, h('b', { text: (person(f.fullBy || f.by).title || who) + ' gave you full credit 🎉' }), h('div', { class: 'small muted', text: r.title + ' · ' + fmtPay(r, r.earned || 0) }))),
@@ -1073,7 +1082,7 @@ function expectSheet(r, kid) {
     if (!r.auto && r.photo) {   // Mom or Dad asked for a photo (v31): take it here, then Done sends it with the task
       let pic = null; const prev = h('div');
       b.append(h('div', { class: 'small', style: 'font-weight:700', text: '📷 ' + (r.fb && r.fb.photo ? person(r.fb.by).title + ' asked for a photo' : 'This one needs a photo') }), photoButton('Take the photo', d => { if (!d) { toast('That photo didn’t load. Try again'); return; } pic = d; clear(prev).appendChild(h('img', { class: 'photo', src: d, alt: 'Your photo' })); }), prev,
-        h('button', { class: 'btn big', onclick: () => { if (!pic) { toast('Add the photo first'); return; } close(); quickDone(r, { photoData: pic }); } }, 'Done · ' + fmtPay(r, payNow(r))));
+        h('button', { class: 'btn big', onclick: () => { close(); quickDone(r, pic ? { photoData: pic } : { photoDue: true }); if (!pic) toast('Done · add the photo and ' + fmtPay(r, payNow(r)) + ' is yours'); } }, 'Done · ' + fmtPay(r, payNow(r))), h('div', { class: 'small muted', text: 'You can tap Done first and add the photo after.' }));
     } else if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
     else {
       b.appendChild(h('div', { class: 'small muted', text: r.auto === 'pack' ? 'This one ticks itself when a workout is in the Howler Pack, even one someone else logged for you.' : 'This one ticks itself when you finish in the app.' }));
@@ -1093,6 +1102,7 @@ KID_VIEWS.today = function (app) {
     h('button', { class: 'todaypill', 'aria-label': 'Earned today: ' + te.merit + ' tokens' + (te.cents ? ' and ' + money(te.cents) : '') + '. Open your Bank', onclick: () => go('bank') }, h('div', { class: 'l', text: 'TODAY' }), h('div', { class: 'v' }, '+' + te.merit, coin(20)), te.cents ? h('div', { class: 'small', style: 'font-weight:700;color:var(--cash)', text: '+' + money(te.cents) }) : null)));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   notesFor(kid).forEach(r => col.appendChild(noteCard(r)));
+  photosOwed(kid).forEach(r => col.appendChild(photoDueCard(r)));
   newQuests(kid).forEach(r => col.appendChild(questCard(r, kid)));
   const winNow = list.filter(r => r.win && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask' && winState(r) === 'open');   // trash / recycling night, from 4 PM until 7 AM
   winNow.forEach(r => col.appendChild(winBanner(r)));
@@ -1234,11 +1244,12 @@ function itemRow(r, kid) {
   if (d && r.took != null) sub.push('Took ' + mins(r.took));
   if (wait) sub.push('Waiting for sign-off');
   if (d && r.claimed && !r.verified) sub.push('Waiting for Mom or Dad to confirm');
+  if (photoOwed(r)) sub.push('📷 Add your photo to get the tokens');
   if (r.byParent) sub.push('Marked by ' + person(r.byParent).title);
   if (r.status === 'rejected') sub.push('Not quite: ' + (r.why || 'ask Mom or Dad'));
   if (r.status === 'skipask') sub.push('You asked to skip · waiting for Mom or Dad');
   if (r.skipNo && !d) sub.push('Mom or Dad said it’s still on today');
-  const dot = h('span', { class: 'dot' + (d ? (wait || (r.claimed && !r.verified) ? ' wait' : ' done') : '') }, d && !wait ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null);
+  const dot = h('span', { class: 'dot' + (d ? (wait || (r.claimed && !r.verified) || photoOwed(r) ? ' wait' : ' done') : '') }, d && !wait ? h('span', { style: 'color:#fff;display:flex' }, icon(IC.check, 14)) : null);
   const amt = d ? (r.earned != null ? fmtPay(r, r.earned) : '') : r.auto ? '+' + r.merit : fmtPay(r, payNow(r));
   const u = d ? null : urgency(r);
   if (u === 'late' && !r.win) { const dl = deadlineAt(r); if (dl && AZ.dateKey(dl) === AZ.today()) sub.unshift('was due ' + AZ.clock(dl)); }
@@ -1250,6 +1261,7 @@ function itemRow(r, kid) {
 function tapItem(r, kid) {
   if (r.win && !isDone(r) && winState(r) === 'closed') { winAskSheet(r, kid); return; }
   if (r.auto && !isDone(r)) { expectSheet(r, kid); return; }   // open the app, or say she did it another way (Chris, Dec 17, 2026)
+  if (photoOwed(r)) { go('task', { id: r.id }); return; }
   if (isDone(r)) { if (r.auto_done || r.verified) return; sheet(r.title, (b, close) => { b.appendChild(h('p', { class: 'muted', style: 'margin:0', text: 'Marked done at ' + AZ.clock(r.finishedAt) + '.' })); b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { undoTask(r); close(); render(); } }, 'Not done yet · undo')); }); return; }
   if ((r.steps && r.steps.length) || r.est || (r.photo && !r.fb) || r.status === 'started') { go('task', { id: r.id }); return; }
   expectSheet(r, kid);   // every row opens the same sheet: Done, and Ask to skip / Pass (Chris, Dec 17, 2026: rows further down had no way to skip)
@@ -1268,6 +1280,7 @@ KID_VIEWS.task = function (app) {
   col.appendChild(h('h1', { style: 'text-align:center;font-size:26px', text: r.title }));
   if (r.note) col.appendChild(h('div', { class: 'note' }, h('b', { text: 'Note' }), r.note));
   if (isTimedTask(r) && !isDone(r)) col.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:40px', onclick: () => howItWorksKid(r) }, 'ⓘ How this works'));
+  if (photoOwed(r)) col.appendChild(photoDueCard(r));
   if (isDone(r)) { col.appendChild(h('div', { class: 'card', style: 'text-align:center' }, h('div', { style: 'font-family:var(--head);font-size:34px;font-weight:700;color:var(--good)', text: fmtPay(r, r.earned) }), h('div', { class: 'muted', text: 'Done at ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + (r.verified ? ' · checked ✓' : ' · Mom or Dad checks it tonight') }))); return; }
   if (r.steps && r.steps.length) col.appendChild(h('div', { class: 'card stack', style: 'gap:8px' }, r.status === 'started' ? h('div', { class: 'between small' }, h('span', { class: 'muted', text: 'Started ' + AZ.clock(r.startedAt) }), h('b', { style: 'color:var(--good)', text: '✓ ' + fmtPay(r, r.lockedAmt) + ' locked in' })) : null, stepsBar(r)));
   const ring = h('div', { class: 'timer' }), inner = h('div'); ring.appendChild(inner);
@@ -1282,9 +1295,10 @@ KID_VIEWS.task = function (app) {
   TICK(); col.appendChild(ring);
   if (r.lockUntil && r.status === 'started') col.appendChild(h('div', { class: 'card small muted', text: 'Your ' + fmtPay(r, r.lockedAmt) + ' is safe until ' + AZ.clock(r.lockUntil) + '. After that it drops to ' + fmtPay(r, stepAfter(r, r.lockedAmt)) + '.' }));
   // The photo is saved on the task the moment it's taken (Chris, Dec 19, 2026: River's photo vanished and Finished wouldn't take): coming back from the camera re-draws the screen, which used to drop a photo kept only here
-  if (r.photo && r.status === 'started') col.appendChild(photoButton(r.photoData ? 'Retake the photo' : 'Add a photo', p => { if (!p) { toast('That photo didn’t load. Try again'); return; } const cur = get(r.id) || r; patch(r.id, Object.assign({}, stripVirtual(cur), { photoData: p, photoAt: Date.now() })); if (VIEW === 'task') render(); toast('Photo added ✓ Now tap Finished'); }));
+  if (r.photo && r.status === 'started') col.appendChild(photoButton(r.photoData ? 'Retake the photo' : 'Add a photo', p => addPhoto(r, p)));
   if (r.photoData) col.appendChild(h('img', { class: 'photo', src: r.photoData, alt: 'Your photo' }));
-  if (r.status === 'started') col.appendChild(h('button', { class: 'btn big good', style: 'min-height:56px', onclick: () => { const cur = get(r.id) || r; if (cur.photo && !cur.photoData) { toast('Add a photo first'); return; } const x = finishTask(cur, cur.photoData ? { photoData: cur.photoData } : null); confetti(); go('today'); toast(r.title + ' · ' + fmtPay(x, x.earned)); } }, 'Finished'));
+  if (r.photo && r.status === 'started' && !r.photoData) col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: 'You can tap Finished first and add the photo after.' }));
+  if (r.status === 'started') col.appendChild(h('button', { class: 'btn big good', style: 'min-height:56px', onclick: () => { const cur = get(r.id) || r, owe = cur.photo && !cur.photoData; const x = finishTask(cur, owe ? { photoDue: true } : { photoData: cur.photoData || undefined }); confetti(); go('today'); toast(owe ? 'Time saved · ' + fmtPay(x, x.earned) + ' is yours once you add the photo' : r.title + ' · ' + fmtPay(x, x.earned)); } }, 'Finished'));
   else col.appendChild(h('button', { class: 'btn big good', style: 'min-height:56px', onclick: () => { startTask(r, kid); render(); } }, 'Start · lock in ' + fmtPay(r, payNow(r))));
   col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: r.status === 'started' ? 'Your time goes in your record.' + lastTook(r) : 'Start locks in what it’s worth now. Finished records how long it took.' }));
   { const pl = passLink(r, kid); if (pl) col.appendChild(pl); }
@@ -2094,7 +2108,7 @@ PARENT_VIEWS.check = function (app) {
 let CHK_ALL = {};
 function slotIdx(r) { const i = SLOTS.findIndex(s => s.id === (r.slot || 'anytime')); return r.kind === 'weekly' ? 99 : i < 0 ? 50 : i; }
 function doneRow(r) {
-  const meta = [AZ.clock(r.finishedAt)]; if (r.took != null) meta.push('took ' + mins(r.took)); if (r.auto_done) meta.push('by her app'); if (r.claimed) meta.push('she says without the app' + (r.claimMin ? ', ' + r.claimMin + ' min' : '')); if (r.byParent) meta.push('marked by ' + person(r.byParent).title);
+  const meta = [AZ.clock(r.finishedAt)]; if (r.took != null) meta.push('took ' + mins(r.took)); if (r.auto_done) meta.push('by her app'); if (r.claimed) meta.push('she says without the app' + (r.claimMin ? ', ' + r.claimMin + ' min' : '')); if (r.byParent) meta.push('marked by ' + person(r.byParent).title); if (photoOwed(r)) meta.push('📷 photo not sent yet');
   const wait = r.signoff && !r.signed;
   if (r.verified && !wait) meta.push('✓ ' + (r.quality === 'partial' ? 'partly' : r.quality === 'great' ? 'great, +' + (r.bonus || 0) + ' bonus' : 'checked'));
   if (oneOff(r)) meta.unshift(oneOff(r) === 'pitch' ? '💡 her pitch' : '⚡ added');
@@ -2560,6 +2574,7 @@ function statusOf(r) {
   if (r.status === 'skipask') return 'Asked to skip: ' + (r.skipWhy || '') + ' · waiting';
   if (r.status === 'passed') return 'Passed' + (r.passWhy ? ': ' + r.passWhy : '');
   if (!isDone(r)) return r.kind === 'routine' && r.date < AZ.today() ? 'Missed' : 'Not done yet';
+  if (photoOwed(r)) return 'Done ' + AZ.clock(r.finishedAt) + ' · photo not sent yet';
   const how = r.auto_done ? 'by her app' : r.byParent ? 'marked by ' + person(r.byParent).title : r.claimed ? 'she said, without the app' + (r.verified ? '' : ' · not confirmed') : r.verified ? 'checked ✓' : 'self-checked';
   return 'Done ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + ' · ' + how + (r.redone ? ' · redone' : '') + (r.quality === 'partial' ? ' · partly' : r.quality === 'great' ? ' · great (+' + (r.bonus || 0) + ' bonus)' : r.quality === 'good' ? ' · good' : '');
 }
