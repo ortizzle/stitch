@@ -303,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v40 · great or partly on one-offs';
+const APP_VERSION = 'v41 · timer photos stick';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1072,7 +1072,7 @@ function expectSheet(r, kid) {
     if (link) b.appendChild(h('a', { target: '_blank', rel: 'noopener', class: 'btn ghost big', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: link.href }, link.label + ' ›'));
     if (!r.auto && r.photo) {   // Mom or Dad asked for a photo (v31): take it here, then Done sends it with the task
       let pic = null; const prev = h('div');
-      b.append(h('div', { class: 'small', style: 'font-weight:700', text: '📷 ' + (r.fb && r.fb.photo ? person(r.fb.by).title + ' asked for a photo' : 'This one needs a photo') }), photoButton('Take the photo', d => { pic = d; clear(prev).appendChild(h('img', { class: 'photo', src: d, alt: 'Your photo' })); }), prev,
+      b.append(h('div', { class: 'small', style: 'font-weight:700', text: '📷 ' + (r.fb && r.fb.photo ? person(r.fb.by).title + ' asked for a photo' : 'This one needs a photo') }), photoButton('Take the photo', d => { if (!d) { toast('That photo didn’t load. Try again'); return; } pic = d; clear(prev).appendChild(h('img', { class: 'photo', src: d, alt: 'Your photo' })); }), prev,
         h('button', { class: 'btn big', onclick: () => { if (!pic) { toast('Add the photo first'); return; } close(); quickDone(r, { photoData: pic }); } }, 'Done · ' + fmtPay(r, payNow(r))));
     } else if (!r.auto) b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); quickDone(r); } }, 'Done · ' + fmtPay(r, payNow(r))));
     else {
@@ -1281,10 +1281,10 @@ KID_VIEWS.task = function (app) {
   }
   TICK(); col.appendChild(ring);
   if (r.lockUntil && r.status === 'started') col.appendChild(h('div', { class: 'card small muted', text: 'Your ' + fmtPay(r, r.lockedAmt) + ' is safe until ' + AZ.clock(r.lockUntil) + '. After that it drops to ' + fmtPay(r, stepAfter(r, r.lockedAmt)) + '.' }));
-  let photo = r.photoData || null; const prev = h('div');
-  if (r.photo && r.status === 'started') col.appendChild(photoButton(photo ? 'Retake the photo' : 'Add a photo', p => { photo = p; clear(prev).appendChild(h('img', { class: 'photo', src: p, alt: 'Your photo' })); }));
-  col.appendChild(prev);
-  if (r.status === 'started') col.appendChild(h('button', { class: 'btn big good', style: 'min-height:56px', onclick: () => { if (r.photo && !photo) { toast('Add a photo first'); return; } const x = finishTask(r, photo ? { photoData: photo } : null); confetti(); go('today'); toast(r.title + ' · ' + fmtPay(x, x.earned)); } }, 'Finished'));
+  // The photo is saved on the task the moment it's taken (Chris, Dec 19, 2026: River's photo vanished and Finished wouldn't take): coming back from the camera re-draws the screen, which used to drop a photo kept only here
+  if (r.photo && r.status === 'started') col.appendChild(photoButton(r.photoData ? 'Retake the photo' : 'Add a photo', p => { if (!p) { toast('That photo didn’t load. Try again'); return; } const cur = get(r.id) || r; patch(r.id, Object.assign({}, stripVirtual(cur), { photoData: p, photoAt: Date.now() })); if (VIEW === 'task') render(); toast('Photo added ✓ Now tap Finished'); }));
+  if (r.photoData) col.appendChild(h('img', { class: 'photo', src: r.photoData, alt: 'Your photo' }));
+  if (r.status === 'started') col.appendChild(h('button', { class: 'btn big good', style: 'min-height:56px', onclick: () => { const cur = get(r.id) || r; if (cur.photo && !cur.photoData) { toast('Add a photo first'); return; } const x = finishTask(cur, cur.photoData ? { photoData: cur.photoData } : null); confetti(); go('today'); toast(r.title + ' · ' + fmtPay(x, x.earned)); } }, 'Finished'));
   else col.appendChild(h('button', { class: 'btn big good', style: 'min-height:56px', onclick: () => { startTask(r, kid); render(); } }, 'Start · lock in ' + fmtPay(r, payNow(r))));
   col.appendChild(h('div', { class: 'small muted', style: 'text-align:center', text: r.status === 'started' ? 'Your time goes in your record.' + lastTook(r) : 'Start locks in what it’s worth now. Finished records how long it took.' }));
   { const pl = passLink(r, kid); if (pl) col.appendChild(pl); }
