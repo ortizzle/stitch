@@ -303,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v45 · school breaks';
+const APP_VERSION = 'v46 · study bonus before school';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -637,7 +637,23 @@ function breakRests(b, kid) { return b.rest.map(id => get(id)).filter(t => t && 
 function breakLine(b, kid) { const n = breakRests(b, kid); return (n.length ? andList(n) + (n.length > 1 ? ' rest' : ' rests') : 'Nothing rests') + ' until ' + AZ.pretty(b.back); }
 function routineFor(t, kid, date) {
   const r = routineOn(t, kid, date);
-  return r && restBreak(t, kid, r.kind === 'weekly' ? r.due : date) && !(isDone(r) && counts(r)) ? null : r;
+  return r && restBreak(t, kid, r.kind === 'weekly' ? r.due : date) && !(isDone(r) && (counts(r) || r.brk)) ? null : r;
+}
+// The study bonus (Chris, Dec 23, 2026: "the small break bonus for studying, the week before school starts"): while studying rests, the last
+// BONUS_DAYS of the break offer it for a few tokens. It's never on her list until it's done, so it can't be late, missed or counted against her.
+const BONUS_DAYS = 7, BONUS_AMT = 5;
+function bonusAmt(b) { return b.bonus == null ? BONUS_AMT : b.bonus; }   // breaks saved before v46 get it too; 0 is off
+function bonusFrom(b) { const d = AZ.addDays(b.back, -BONUS_DAYS); return d < b.from ? b.from : d; }
+function bonusRests(b, kid) { return b.rest.some(id => { const t = get(id); return t && t.auto === 'study' && t.active !== false && (!kid || t.kids.includes(kid)); }); }
+function bonusOn(b, kid) { return bonusAmt(b) > 0 && bonusRests(b, kid); }
+function bonusStudy(kid, date) {   // today's optional study, or null (none today, or already done)
+  for (const t of tasks()) {
+    if (t.auto !== 'study' || t.weekly) continue;
+    const b = restBreak(t, kid, date), r = b && bonusOn(b, kid) && date >= bonusFrom(b) ? routineOn(t, kid, date) : null; if (!r || isDone(r)) continue;
+    const wk = get('task_study');   // a bonus day asks for a school day's minutes, weekends included
+    return Object.assign({}, r, { title: 'Study bonus', merit: bonusAmt(b), boost: null, brk: b.id, status: 'open', target: (wk && wk.target && wk.target[kid]) || r.target });
+  }
+  return null;
 }
 function routineOn(t, kid, date) {
   if (!t.kids.includes(kid)) return null;
@@ -707,7 +723,7 @@ function missed(r) { return r.status === 'missed'; }   // a parent marked it “
 function gone(r) { return r.status === 'passed' || r.status === 'dropped'; }   // she passed on it (it went back to the parents) or a parent dropped it
 // Passing (Chris, Dec 17, 2026): a girl may pass on an Extra (it goes back to the parents) or ask to skip a routine (counts only if a parent says yes). Owed tasks can't be passed.
 function canPass(r) { return r.kind === 'extra' && !r.owed && !isDone(r) && r.status !== 'started'; }
-function canAskSkip(r) { return (r.kind === 'routine' || r.kind === 'weekly') && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask'; }
+function canAskSkip(r) { return !r.brk && (r.kind === 'routine' || r.kind === 'weekly') && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask'; }
 function passSheet(r, kid) {
   const skip = !canPass(r);
   sheet(skip ? 'Ask to skip: ' + r.title : 'Pass on: ' + r.title, (b, close) => {
@@ -881,7 +897,7 @@ function shareSchool(kid) {
 function applyAuto(kid) {
   if (PREVIEW || Local.get('me', '') !== kid || !BRIDGE.at) return;
   const today = AZ.today();
-  [today, AZ.addDays(today, -1)].forEach(date => listFor(kid, date).forEach(r => { if (r.auto && !isDone(r) && autoMet(r)) patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: Math.min(Date.now(), AZ.at(date, '23:59')), earned: r.merit, auto_done: true })); }));
+  [today, AZ.addDays(today, -1)].forEach(date => listFor(kid, date).concat(bonusStudy(kid, date) || []).forEach(r => { if (r.auto && !isDone(r) && autoMet(r)) patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: Math.min(Date.now(), AZ.at(date, '23:59')), earned: r.merit, auto_done: true })); }));
 }
 
 // ───────────────────────── Next up: parent-sent first, then soonest due, then the bigger reward
@@ -1156,7 +1172,9 @@ KID_VIEWS.today = function (app) {
   notesFor(kid).forEach(r => col.appendChild(noteCard(r)));
   photosOwed(kid).forEach(r => col.appendChild(photoDueCard(r)));
   { const ln = lastNightCard(kid); if (ln) col.appendChild(ln); }
-  { const br = breakNow(kid, today); if (br) col.appendChild(h('div', { class: 'card', 'data-break': '1' }, h('b', { text: breakIcon(br) + ' ' + br.name + '!' }), h('div', { class: 'small muted', text: breakLine(br, kid) + '.' }))); }
+  { const br = breakNow(kid, today); if (br) col.appendChild(h('div', { class: 'card', 'data-break': '1' }, h('b', { text: breakIcon(br) + ' ' + br.name + '!' }), h('div', { class: 'small muted', text: breakLine(br, kid) + '.' + (bonusOn(br, kid) && today < bonusFrom(br) ? ' Study bonus, +' + bonusAmt(br) + ' a day if you want it, from ' + AZ.pretty(bonusFrom(br)) + '.' : '') }))); }
+  { const bs = bonusStudy(kid, today); if (bs) { const app = STUDY_APP[person(kid).study], got = Math.round(autoProgress(bs)); col.appendChild(h('button', { class: 'card between', 'data-bonus': '1', style: 'width:100%;text-align:left;border:0;gap:10px;cursor:pointer;color:inherit;font:inherit', onclick: () => expectSheet(bs, kid) },
+    h('span', { style: 'flex:1;min-width:0' }, h('b', { text: '📚 Study bonus · only if you want to' }), h('div', { class: 'small muted', text: (got ? got + ' of ' : '') + bs.target + ' min' + (app ? ' in ' + app.name : '') + ' gets you ready for school. Skipping is fine.' })), h('span', { class: 'pill', text: '+' + bs.merit }))); } }
   newQuests(kid).forEach(r => col.appendChild(questCard(r, kid)));
   const winNow = list.filter(r => r.win && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask' && winState(r) === 'open');   // trash / recycling night, from 4 PM until 7 AM
   winNow.forEach(r => col.appendChild(winBanner(r)));
@@ -2123,7 +2141,7 @@ PARENT_VIEWS.check = function (app) {
   const today = AZ.today(), wd = AZ.weekday(today);
   app.appendChild(h('div', { style: 'margin-bottom:12px' }, h('div', { class: 'muted small', text: AZ.dayName(today) }), h('h1', { text: 'Tonight’s check' })));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
-  { const br = breakNow(null, today); if (br) col.appendChild(h('div', { class: 'small muted', style: 'padding:0 4px', 'data-break': '1', text: breakIcon(br) + ' ' + br.name + (br.kids.length === 1 ? ' (' + person(br.kids[0]).name + ')' : '') + ' · ' + breakLine(br) })); }
+  { const br = breakNow(null, today); if (br) col.appendChild(h('div', { class: 'small muted', style: 'padding:0 4px', 'data-break': '1', text: breakIcon(br) + ' ' + br.name + (br.kids.length === 1 ? ' (' + person(br.kids[0]).name + ')' : '') + ' · ' + breakLine(br) + (bonusOn(br) ? ' · study bonus +' + bonusAmt(br) + ' a day ' + (today < bonusFrom(br) ? 'from ' + AZ.pretty(bonusFrom(br)) : 'now') : '') })); }
   needs().forEach(x => col.appendChild(needCard(x)));
   KIDS.filter(k => TUT_OPEN[k.id] || get('tutor_' + k.id + '_' + today)).forEach(k => col.appendChild(tutorCard(k.id, today)));
   const notYet = KIDS.filter(k => !TUT_OPEN[k.id] && !get('tutor_' + k.id + '_' + today));
@@ -2374,7 +2392,7 @@ function breakCard() {   // on Routines: the breaks under way, coming up, or jus
   const today = AZ.today(), list = breaks().filter(b => b.back > AZ.addDays(today, -14)).sort((a, c) => a.from < c.from ? -1 : 1);
   const wrap = h('div', { class: 'stack', style: 'gap:8px' });
   list.forEach(b => wrap.appendChild(h('button', { class: 'card between', style: 'width:100%;text-align:left;border:0;gap:10px;cursor:pointer;color:inherit;font:inherit', onclick: () => breakSheet(b) },
-    h('span', { style: 'flex:1;min-width:0' }, h('b', { text: breakIcon(b) + ' ' + b.name + (b.kids.length === 1 ? ' · ' + person(b.kids[0]).name : '') }), h('div', { class: 'small muted', text: AZ.pretty(b.from) + ' · back ' + AZ.pretty(b.back) + (today >= b.back ? ' · over' : today < b.from ? ' · coming up' : '') }), h('div', { class: 'small muted', text: breakRests(b).join(', ') })), h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }))));
+    h('span', { style: 'flex:1;min-width:0' }, h('b', { text: breakIcon(b) + ' ' + b.name + (b.kids.length === 1 ? ' · ' + person(b.kids[0]).name : '') }), h('div', { class: 'small muted', text: AZ.pretty(b.from) + ' · back ' + AZ.pretty(b.back) + (today >= b.back ? ' · over' : today < b.from ? ' · coming up' : '') }), h('div', { class: 'small muted', text: breakRests(b).join(', ') + (bonusOn(b) ? ' · study bonus +' + bonusAmt(b) + ' from ' + AZ.pretty(bonusFrom(b)) : '') })), h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }))));
   wrap.appendChild(h('button', { class: 'btn ghost', onclick: () => breakSheet(null) }, '🎒 ' + (list.length ? 'Add another break' : 'Add a school break')));
   return wrap;
 }
@@ -2399,6 +2417,8 @@ function breakSheet(b) {
       school.forEach(t => body.appendChild(row(t)));
       if (other.length) body.appendChild(h('button', { class: 'btn link', style: 'align-self:flex-start;padding:0', onclick: () => { more = !more; draw(); } }, more ? 'Hide the other routines' : 'Rest something else too'));
       if (more) other.forEach(t => body.appendChild(row(t)));
+      if (all_.some(t => t.auto === 'study' && f.rest.includes(t.id))) body.append(h('label', { class: 'f' }, 'Study bonus, the last week (tokens a day, 0 = none)', h('input', { class: 'f', type: 'number', inputmode: 'numeric', min: 0, value: bonusAmt(f), onchange: e => { f.bonus = Math.max(0, parseInt(e.target.value, 10) || 0); } })),
+        h('div', { class: 'small muted', text: 'Optional' + (ok ? ', from ' + AZ.pretty(bonusFrom(f)) : '') + '. It never shows as late or missed.' }));
       body.appendChild(h('button', { class: 'btn big', onclick: () => {
         if (!isDate(f.from) || !isDate(f.back) || f.back <= f.from) { toast(f.back ? 'Check the two dates' : 'Pick the first day back'); return; }
         if (!f.kids.length || !f.rest.length) { toast(f.kids.length ? 'Pick at least one routine to rest' : 'Pick at least one girl'); return; }

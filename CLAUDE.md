@@ -15,7 +15,7 @@ GitHub Pages serves `main` at https://ortizzle.github.io/stitch/. **Chris's stan
 - **DOM**: build with `h()`, events with `addEventListener`. No `innerHTML`, no inline `onclick`, no `alert`/`confirm`/`prompt` (use `sheet`, `confirmSheet`, `toast`).
 - **Dates**: always `AZ` (America/Phoenix). `AZ.addDays` uses `toISOString` on a UTC-midnight date: pure calendar arithmetic, safe. Never derive "today" from it. Weeks run **Mon–Sun** (`AZ.weekKey`), like the Howler Pack.
 - **Storage**: records live in **IndexedDB** (`stitch_db`, store `kv`, key `data`) since v16; see v16 below. Don't move them back to localStorage.
-- **Tests**: `node tools/test_smoke.js <port>`, `node tools/test_storage.js <port>`, `node tools/test_urgency.js <port>`, `node tools/test_swap.js <port>`, `node tools/test_interest.js <port>`, `node tools/test_routine_edit.js <port>`, `node tools/test_peek.js <port>`, `node tools/test_swipe.js <port>`, `node tools/test_window.js <port>`, `node tools/test_tutor_none.js <port>`, `node tools/test_notes.js <port>`, `node tools/test_family.js <port>`, `node tools/test_dash.js <port>`, `node tools/test_quest.js <port>`, `node tools/test_photo_ask.js <port>` `node tools/test_v31_names.js <port>` `node tools/test_restore.js <port>` `node tools/test_step_days.js <port>` `node tools/test_backfill.js <port>` `node tools/test_howto.js <port>` `node tools/test_confirm_each.js <port>` `node tools/test_grade.js <port>` `node tools/test_timer_photo.js <port>` `node tools/test_breaks.js <port>` and `node tools/test_bins_back.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
+- **Tests**: `node tools/test_smoke.js <port>`, `node tools/test_storage.js <port>`, `node tools/test_urgency.js <port>`, `node tools/test_swap.js <port>`, `node tools/test_interest.js <port>`, `node tools/test_routine_edit.js <port>`, `node tools/test_peek.js <port>`, `node tools/test_swipe.js <port>`, `node tools/test_window.js <port>`, `node tools/test_tutor_none.js <port>`, `node tools/test_notes.js <port>`, `node tools/test_family.js <port>`, `node tools/test_dash.js <port>`, `node tools/test_quest.js <port>`, `node tools/test_photo_ask.js <port>` `node tools/test_v31_names.js <port>` `node tools/test_restore.js <port>` `node tools/test_step_days.js <port>` `node tools/test_backfill.js <port>` `node tools/test_howto.js <port>` `node tools/test_confirm_each.js <port>` `node tools/test_grade.js <port>` `node tools/test_timer_photo.js <port>` `node tools/test_breaks.js <port>` `node tools/test_study_bonus.js <port>` and `node tools/test_bins_back.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
 
 ## Data (one private Gist file, `stitch.json`, `{ records }`)
 
@@ -38,7 +38,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
 | `phone` | `phone_<kid>`: her phone's heartbeat (`at`, `v` = APP_VERSION), written on open at most every 10 min when sync is on |
 | `interest` | `int_<kid>_<Monday>`: one per girl per week, `cents`, `base` (her savings then), `rate`, `at` (that Sunday 8 PM) |
-| `breaks` | singleton `school_breaks`: `list` of `{ id, name, from, back (first day back, not included), kids, rest: [task ids] }` (v45) |
+| `breaks` | singleton `school_breaks`: `list` of `{ id, name, from, back (first day back, not included), kids, rest: [task ids], bonus }` (v45; `bonus` v46: tokens a day, missing = 5, 0 = off) |
 | `lock` | singleton `locked`: `by`, `at`. Once it exists, Clear all activity is gone on every phone |
 
 **Balances are derived, never stored** (`bank(kid)`): earned (done and not waiting on sign-off) + kudos + tutor bonuses − swaps − bookings − payouts.
@@ -271,3 +271,8 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - A routine paused by hand and picked to rest is made Active on Save, so it returns after the break. A break stays on Routines for 14 days after it ends, so a wrong date can be fixed; older ones stay in the record (their days must not turn into misses).
 - Her Today and Tonight's check say what's resting and until when. Her School card hides while Study time rests, unless a test is coming.
 - **Not quite on signed-off homework** also clears the sign-off, so it needs a new one when she ticks it again.
+
+## v46 (Dec 23, 2026)
+
+- **Study bonus before school** (Chris: “Add the small break bonus for studying, the week before school starts”). While studying rests, the last 7 days of a break (`BONUS_DAYS`, `bonusFrom`) offer her study app for +5 a day (`BONUS_AMT`; per break in the sheet, 0 = off), a school day's minutes, weekends too. `bonusStudy(kid, date)` is a card on her Today, **not a list item**: until it's done it's in no list, count or report, so skipping can't show as late or missed. It ticks itself (`applyAuto`) or she can say she did it without the app (waits for a parent). Once done it's the day's normal study record with `brk` and `merit` = the bonus.
+- Travel days: other routines stay as they are during a break (Chris: those are okay to skip, they don't need a sign-off like school does).
