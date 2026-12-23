@@ -303,7 +303,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v44 · bins after the truck, last night';
+const APP_VERSION = 'v45 · school breaks';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -624,7 +624,22 @@ function tasks() { return all('task').filter(t => t.active !== false).sort((a, b
 // so two phones can never mint two copies. One-offs and Extras are stored records (type 'inst').
 function cycleStart(t, date) { let d = date; for (let i = 0; i < 7; i++) { if (AZ.weekday(d) === t.startDay) return d; d = AZ.addDays(d, -1); } return date; }
 function dueDate(t, start) { let d = start; for (let i = 0; i < 7; i++) { if (AZ.weekday(d) === t.dueDay) return d; d = AZ.addDays(d, 1); } return start; }
+// School breaks (Chris, Dec 23, 2026: "We're in winter break, so there is no homework"). One synced record holds them all:
+// { id, name, from, back (the first day back, not included), kids, rest: [task ids] }. A resting routine isn't on her list and
+// never counts as missed; one that already earned its tokens stays. Nothing is stored per day, so moving a date just works.
+function breaks() { const r = get('school_breaks'); return (r && r.list) || []; }
+function saveBreaks(list) { put({ id: 'school_breaks', type: 'breaks', list, by: me() }); }
+function restBreak(t, kid, date) { return breaks().find(b => b.from <= date && date < b.back && b.kids.includes(kid) && b.rest.includes(t.id)) || null; }
+function breakNow(kid, date) { return breaks().find(b => b.from <= date && date < b.back && (!kid || b.kids.includes(kid))) || null; }
+function breakIcon(b) { const m = +b.from.slice(5, 7); return m >= 11 || m === 1 ? '🎄' : m === 3 || m === 4 ? '🌷' : m >= 5 && m <= 8 ? '☀️' : '🎒'; }
+function breakName(from) { const m = +from.slice(5, 7); return m === 12 || m === 1 ? 'Winter break' : m === 3 || m === 4 ? 'Spring break' : m >= 5 && m <= 8 ? 'Summer break' : m === 11 ? 'Thanksgiving break' : 'School break'; }
+function breakRests(b, kid) { return b.rest.map(id => get(id)).filter(t => t && (!kid || t.kids.includes(kid))).sort((a, c) => (a.order || 0) - (c.order || 0)).map(t => t.title); }
+function breakLine(b, kid) { const n = breakRests(b, kid); return (n.length ? andList(n) + (n.length > 1 ? ' rest' : ' rests') : 'Nothing rests') + ' until ' + AZ.pretty(b.back); }
 function routineFor(t, kid, date) {
+  const r = routineOn(t, kid, date);
+  return r && restBreak(t, kid, r.kind === 'weekly' ? r.due : date) && !(isDone(r) && counts(r)) ? null : r;
+}
+function routineOn(t, kid, date) {
   if (!t.kids.includes(kid)) return null;
   if (t.weekly) {
     const start = cycleStart(t, date), id = 'w_' + t.id.replace(/^task_/, '') + '_' + kid + '_' + start, due = dueDate(t, start), rec = DB.records[id];
@@ -964,6 +979,7 @@ function testWhen(date) { const n = Math.round((AZ.at(date, '12:00') - AZ.at(AZ.
 function schoolCard(kid) {
   const app = STUDY_APP[person(kid).study], sc = BRIDGE.school, note = BRIDGE.note;
   if (!app || (!sc && !note)) return null;
+  { const st = get('task_study'); if (st && restBreak(st, kid, AZ.today()) && !(sc && sc.tests.length)) return null; }   // on break: no "Continue studying", unless a test is coming
   const card = h('div', { class: 'card stack', style: 'gap:10px' }, h('div', { class: 'between' }, h('b', { style: 'font-size:16px', text: 'School' }), h('span', { class: 'small muted', text: 'from ' + app.name })));
   if (note) { const first = note.split(/\n\s*\n/)[0]; card.appendChild(h('div', { class: 'small', style: 'line-height:1.45' }, richLine(first))); }
   if (sc && sc.tests.length) card.appendChild(h('div', { class: 'stack', style: 'gap:4px' }, sc.tests.slice(0, 3).map(t => h('div', { class: 'between small' }, h('span', { style: 'font-weight:600', text: t.title }), h('span', { class: 'muted', style: 'white-space:nowrap', text: testWhen(t.date) })))));
@@ -1140,6 +1156,7 @@ KID_VIEWS.today = function (app) {
   notesFor(kid).forEach(r => col.appendChild(noteCard(r)));
   photosOwed(kid).forEach(r => col.appendChild(photoDueCard(r)));
   { const ln = lastNightCard(kid); if (ln) col.appendChild(ln); }
+  { const br = breakNow(kid, today); if (br) col.appendChild(h('div', { class: 'card', 'data-break': '1' }, h('b', { text: breakIcon(br) + ' ' + br.name + '!' }), h('div', { class: 'small muted', text: breakLine(br, kid) + '.' }))); }
   newQuests(kid).forEach(r => col.appendChild(questCard(r, kid)));
   const winNow = list.filter(r => r.win && !isDone(r) && !excused(r) && !missed(r) && r.status !== 'skipask' && winState(r) === 'open');   // trash / recycling night, from 4 PM until 7 AM
   winNow.forEach(r => col.appendChild(winBanner(r)));
@@ -1806,7 +1823,7 @@ function needs() {
   all('pitch').filter(p => p.status === 'pending').forEach(p => out.push({ kind: 'pitch', rec: p }));
   all('screen').filter(s => s.status === 'asked').forEach(s => out.push({ kind: 'screen', rec: s }));
   all('inst').filter(r => r.status === 'passed').forEach(r => out.push({ kind: 'passed', rec: r }));
-  all('inst').filter(r => r.status === 'skipask').forEach(r => out.push({ kind: 'skip', rec: r }));
+  all('inst').filter(r => r.status === 'skipask' && !(r.taskId && get(r.taskId) && restBreak(get(r.taskId), r.kid, r.due || r.date))).forEach(r => out.push({ kind: 'skip', rec: r }));
   all('swap').filter(s => s.status === 'asked').forEach(s => out.push({ kind: 'withdraw', rec: s }));
   all('inst').filter(r => r.fb && (r.fb.reply || r.fb.photoAt) && !r.fb.readAt && !r.fb.fullAt).forEach(r => out.push({ kind: 'reply', rec: r }));
   return out;
@@ -2106,6 +2123,7 @@ PARENT_VIEWS.check = function (app) {
   const today = AZ.today(), wd = AZ.weekday(today);
   app.appendChild(h('div', { style: 'margin-bottom:12px' }, h('div', { class: 'muted small', text: AZ.dayName(today) }), h('h1', { text: 'Tonight’s check' })));
   const col = h('div', { class: 'stack' }); app.appendChild(col);
+  { const br = breakNow(null, today); if (br) col.appendChild(h('div', { class: 'small muted', style: 'padding:0 4px', 'data-break': '1', text: breakIcon(br) + ' ' + br.name + (br.kids.length === 1 ? ' (' + person(br.kids[0]).name + ')' : '') + ' · ' + breakLine(br) })); }
   needs().forEach(x => col.appendChild(needCard(x)));
   KIDS.filter(k => TUT_OPEN[k.id] || get('tutor_' + k.id + '_' + today)).forEach(k => col.appendChild(tutorCard(k.id, today)));
   const notYet = KIDS.filter(k => !TUT_OPEN[k.id] && !get('tutor_' + k.id + '_' + today));
@@ -2273,7 +2291,7 @@ function notQuite(r) {
   sheet('Not quite: ' + r.title, (b, close) => {
     const why = h('input', { class: 'f', placeholder: 'The cup holders still need wiping' }), ph = photoAsk();
     b.append(h('p', { class: 'muted', style: 'margin:0', text: 'It goes back on her list with your note, and the ' + fmtPay(r, r.earned || 0) + ' comes off until it’s done.' }), h('label', { class: 'f' }, 'What’s missing', why), ph);
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified', 'quality', 'fullAmt'].forEach(k => delete x[k]); x.status = 'open'; x.redone = (r.redone || 0) + 1; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); giveFb(x, 'redo', x.note); if (ph.on()) { x.photo = true; x.fb.photo = true; } put(x); close(); render(); } }, 'Send it back'));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { const x = Object.assign({}, stripVirtual(r)); ['finishedAt', 'earned', 'took', 'verified', 'quality', 'fullAmt', 'signed', 'signedBy'].forEach(k => delete x[k]); x.status = 'open'; x.redone = (r.redone || 0) + 1; x.note = (why.value.trim() || 'Not quite done yet'); x.why = x.note; x.date = AZ.today(); giveFb(x, 'redo', x.note); if (ph.on()) { x.photo = true; x.fb.photo = true; } put(x); close(); render(); } }, 'Send it back'));
   });
 }
 function noSession(kid, date) {
@@ -2292,7 +2310,7 @@ function tutorCard(kid, date) {
     clear(card);
     if (cur.none && !TUT_EDIT[kid]) {   // No session, saved and visible (Chris, Dec 18, 2026: tapping it used to close the form with no sign anything happened)
       card.style.gap = '4px';
-      card.appendChild(h('div', { class: 'between' }, h('span', { class: 't' }, h('b', null, swatch(kid), 'No tutoring tonight · ' + person(kid).name + ' ✓'), h('div', { class: 'small muted', text: 'Marked by ' + person(cur.by).name + ' at ' + AZ.clock(cur.at) + '. Homework needs Mom or Dad’s sign-off tonight.' })),
+      card.appendChild(h('div', { class: 'between' }, h('span', { class: 't' }, h('b', null, swatch(kid), 'No tutoring tonight · ' + person(kid).name + ' ✓'), h('div', { class: 'small muted', text: 'Marked by ' + person(cur.by).name + ' at ' + AZ.clock(cur.at) + '.' + (listFor(kid, date).some(r => r.taskId === 'task_homework') ? ' Homework needs Mom or Dad’s sign-off tonight.' : '') })),
         h('button', { class: 'btn ghost', style: 'padding:0 14px;flex:none', onclick: () => undoNoSession(kid, date) }, 'Undo')));
       return;
     }
@@ -2326,10 +2344,11 @@ PARENT_VIEWS.library = function (app) {
   // what a usual day is worth to each girl, so the balance between them is easy to see
   const wd = AZ.weekday(AZ.today());
   col.appendChild(h('div', { class: 'tiles', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' }, KIDS.map(k => {
-    const mine = live.filter(t => t.kids.includes(k.id)), daily = mine.filter(t => !t.weekly), today = daily.filter(t => t.days.includes(wd));
+    const mine = live.filter(t => t.kids.includes(k.id)), daily = mine.filter(t => !t.weekly), today = daily.filter(t => t.days.includes(wd) && !restBreak(t, k.id, AZ.today()));
     return h('div', { class: 'tile', style: 'border-top:6px solid ' + kidColor(k.id) }, h('b', null, swatch(k.id), k.name), h('div', { class: 'v', text: plural(mine.length, 'routine') }),
       h('div', { class: 'small muted', text: 'Today up to +' + today.reduce((s, t) => s + (t.merit || 0), 0) + ' · weekly +' + mine.filter(t => t.weekly).reduce((s, t) => s + (t.merit || 0), 0) }));
   })));
+  col.appendChild(breakCard());
   { const anyOpen = libOpen().length; col.appendChild(h('button', { class: 'btn ghost', onclick: () => { Local.set('lib_open', JSON.stringify(anyOpen ? [] : libKeys(live))); render(); } }, anyOpen ? 'Fold them all' : 'Open them all')); }
   const both = live.filter(t => KIDS.every(k => t.kids.includes(k.id)));
   const sections = [{ title: 'Both girls', list: both, color: null }].concat(KIDS.map(k => ({ title: k.name + ' only', list: live.filter(t => t.kids.length === 1 && t.kids[0] === k.id), color: kidColor(k.id), kid: k.id })));
@@ -2351,6 +2370,47 @@ PARENT_VIEWS.library = function (app) {
   }
 };
 let LIB_PAUSED = false;
+function breakCard() {   // on Routines: the breaks under way, coming up, or just over (so a wrong date can still be fixed)
+  const today = AZ.today(), list = breaks().filter(b => b.back > AZ.addDays(today, -14)).sort((a, c) => a.from < c.from ? -1 : 1);
+  const wrap = h('div', { class: 'stack', style: 'gap:8px' });
+  list.forEach(b => wrap.appendChild(h('button', { class: 'card between', style: 'width:100%;text-align:left;border:0;gap:10px;cursor:pointer;color:inherit;font:inherit', onclick: () => breakSheet(b) },
+    h('span', { style: 'flex:1;min-width:0' }, h('b', { text: breakIcon(b) + ' ' + b.name + (b.kids.length === 1 ? ' · ' + person(b.kids[0]).name : '') }), h('div', { class: 'small muted', text: AZ.pretty(b.from) + ' · back ' + AZ.pretty(b.back) + (today >= b.back ? ' · over' : today < b.from ? ' · coming up' : '') }), h('div', { class: 'small muted', text: breakRests(b).join(', ') })), h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }))));
+  wrap.appendChild(h('button', { class: 'btn ghost', onclick: () => breakSheet(null) }, '🎒 ' + (list.length ? 'Add another break' : 'Add a school break')));
+  return wrap;
+}
+function breakSheet(b) {
+  const today = AZ.today(), isDate = v => /^\d{4}-\d\d-\d\d$/.test(v || '');
+  const all_ = all('task').sort((a, c) => (a.order || 0) - (c.order || 0)), school = all_.filter(t => t.cat === 'school'), other = all_.filter(t => t.cat !== 'school');
+  // Homework and studying rest to start with; reading stays on (a parent can rest it too)
+  const f = b ? JSON.parse(JSON.stringify(b)) : { id: rid('br'), name: breakName(today), from: today, back: '', kids: KIDS.map(k => k.id), rest: school.filter(t => t.auto !== 'reading' && (t.signoff || t.auto === 'study')).map(t => t.id) };
+  let more = other.some(t => f.rest.includes(t.id)), named = !!b;
+  sheet(b ? 'Edit break' : 'School break', (box, close) => {
+    const body = h('div', { class: 'stack' }); box.appendChild(body);
+    const row = t => h('button', { class: 'toggle' + (f.rest.includes(t.id) ? ' on' : ''), 'aria-pressed': String(f.rest.includes(t.id)), onclick: () => { f.rest = f.rest.includes(t.id) ? f.rest.filter(x => x !== t.id) : f.rest.concat(t.id); draw(); } }, h('span', { style: 'text-align:left' }, t.title, t.kids.length === 1 ? h('span', { class: 'small muted', text: ' · ' + person(t.kids[0]).name }) : null, t.active === false ? h('span', { class: 'small muted', text: ' · paused' + (f.rest.includes(t.id) ? ', comes back after the break' : '') }) : null), h('i'));
+    const draw = () => {
+      clear(body);
+      const ok = isDate(f.from) && isDate(f.back) && f.back > f.from, n = ok ? Math.round((Date.parse(f.back) - Date.parse(f.from)) / 864e5) : 0;
+      body.appendChild(h('label', { class: 'f' }, 'Name', h('input', { class: 'f', value: f.name, oninput: e => { f.name = e.target.value; named = true; } })));
+      body.appendChild(h('div', { class: 'row', style: 'gap:8px' }, h('label', { class: 'f', style: 'flex:1;min-width:0' }, 'First day off', h('input', { class: 'f', type: 'date', value: f.from, onchange: e => { f.from = e.target.value; if (!named && isDate(f.from)) f.name = breakName(f.from); setTimeout(draw, 0); } })),
+        h('label', { class: 'f', style: 'flex:1;min-width:0' }, 'First day back', h('input', { class: 'f', type: 'date', value: f.back, onchange: e => { f.back = e.target.value; setTimeout(draw, 0); } }))));
+      body.appendChild(h('div', { class: 'small', style: ok ? 'color:var(--muted)' : f.back ? 'color:var(--bad);font-weight:700' : 'color:var(--muted)', text: ok ? plural(n, 'day') + ' off. Everything resting comes back by itself on ' + AZ.pretty(f.back) + '.' + (f.from < today ? ' Break days that already passed stop counting as missed.' : '') : f.back ? 'The first day back has to be after the first day off.' : 'Pick the first day back at school.' }));
+      body.appendChild(h('div', { class: 'chips' }, KIDS.map(k => h('button', { class: 'chip' + (f.kids.includes(k.id) ? ' on' : ''), 'aria-pressed': String(f.kids.includes(k.id)), onclick: () => { f.kids = f.kids.includes(k.id) ? f.kids.filter(x => x !== k.id) : f.kids.concat(k.id); draw(); } }, k.name))));
+      body.appendChild(h('div', { class: 'eyebrow', style: 'padding:0', text: 'Rest these' }));
+      school.forEach(t => body.appendChild(row(t)));
+      if (other.length) body.appendChild(h('button', { class: 'btn link', style: 'align-self:flex-start;padding:0', onclick: () => { more = !more; draw(); } }, more ? 'Hide the other routines' : 'Rest something else too'));
+      if (more) other.forEach(t => body.appendChild(row(t)));
+      body.appendChild(h('button', { class: 'btn big', onclick: () => {
+        if (!isDate(f.from) || !isDate(f.back) || f.back <= f.from) { toast(f.back ? 'Check the two dates' : 'Pick the first day back'); return; }
+        if (!f.kids.length || !f.rest.length) { toast(f.kids.length ? 'Pick at least one routine to rest' : 'Pick at least one girl'); return; }
+        f.name = f.name.trim() || breakName(f.from);
+        f.rest.forEach(id => { const t = get(id); if (t && t.active === false) patch(id, { active: true }); });   // paused by hand for the break: the break rests it now, so it comes back by itself
+        saveBreaks(breaks().filter(x => x.id !== f.id).concat(f)); close(); render(); toast(f.name + ' saved · back ' + AZ.pretty(f.back));
+      } }, 'Save'));
+      if (b) body.appendChild(h('button', { class: 'btn ghost big', onclick: () => confirmSheet('Remove this break?', 'Its routines go back on their lists, and the days it covered count again.', 'Remove it', () => { saveBreaks(breaks().filter(x => x.id !== f.id)); close(); render(); toast('Break removed'); }) }, 'Remove this break'));
+    };
+    draw();
+  });
+}
 function libOpen() { try { return JSON.parse(Local.get('lib_open', '[]') || '[]'); } catch (e) { return []; } }   // which Routines groups are open, on this phone
 function libKeys(live) { const out = []; [{ title: 'Both girls', f: t => KIDS.every(k => t.kids.includes(k.id)) }].concat(KIDS.map(k => ({ title: k.name + ' only', f: t => t.kids.length === 1 && t.kids[0] === k.id }))).forEach(sec => { SLOTS.map(sl => sl.label).concat(['Weekly']).forEach(l => out.push(sec.title + '|' + l)); }); return out; }
 function routineRow(t) {   // one line: the name, then only what differs from a plain every-day task
@@ -2362,6 +2422,7 @@ function routineRow(t) {   // one line: the name, then only what differs from a 
   if (t.photo) meta.push('📷 photo');
   if (t.auto) meta.push('checks itself' + (t.target ? ' · ' + KIDS.filter(k => t.kids.includes(k.id) && t.target[k.id]).map(k => k.name + ' ' + t.target[k.id] + ' min').join(', ') : ''));
   if (t.signoff) meta.push('needs sign-off');
+  { const br = t.kids.map(k => restBreak(t, k, AZ.today())).find(Boolean); if (br) meta.unshift(breakIcon(br) + ' resting until ' + AZ.pretty(br.back)); }
   return h('button', { class: 'item', style: 'min-height:48px', onclick: () => editTask(t) }, h('span', { class: 't' }, h('b', { text: t.title }), meta.length ? h('span', { text: meta.join(' · ') }) : null), h('span', { class: 'amt', text: '+' + t.merit }));
 }
 const DAYS3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -2578,6 +2639,7 @@ function claudeText(ids, R, st, pv) {   // plain words, no names of people outsi
   const L = [], st_ = settings();
   L.push('I’m a parent. Here’s how my daughters did with their chores and routines in Stitch, our family task app, from ' + AZ.pretty(R.from) + ' to ' + AZ.pretty(R.to) + '. Help me understand it and suggest what to praise and what to talk with each of them about. Keep it encouraging and practical.');
   L.push('How it works: tasks earn tokens; ' + st_.meritPerDollar + ' tokens = $1, ' + st_.meritPer30 + ' tokens = ' + blockMin() + ' min of weekend screen time. Savings earn ' + st_.interestPct + '% every Sunday.');
+  breaks().filter(b => b.from <= R.to && b.back > R.from).forEach(b => L.push(b.name + ' (' + b.kids.map(k => person(k).name).join(' and ') + '), ' + AZ.pretty(b.from) + ' until ' + AZ.pretty(b.back) + ': ' + breakRests(b).join(', ') + ' were off and aren’t counted.'));
   ids.forEach(id => { const s = st[id], p = pv[id], nm = person(id).name;
     L.push('', '## ' + nm);
     L.push('Tokens earned: ' + s.merit + ' (the period before: ' + p.merit + ')' + (s.cents ? '; cash earned ' + money(s.cents) : '') + '.');
