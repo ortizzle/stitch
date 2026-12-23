@@ -38,6 +38,8 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
 | `phone` | `phone_<kid>`: her phone's heartbeat (`at`, `v` = APP_VERSION), written on open at most every 10 min when sync is on |
 | `interest` | `int_<kid>_<Monday>`: one per girl per week, `cents`, `base` (her savings then), `rate`, `at` (that Sunday 8 PM) |
+| `checkin` | `ck_<kid>_<date>_am` / `_pm` (3 tokens) and `ck_<kid>_<Monday>_week` (25), written only on her own phone by `habitSync` (v47) |
+| `close` / `film` / `mnote` | `close_<kid>_<date>`: she closed her day; `film_<kid>_<key>`: a cartoon watched to the end; `mnote_<kid>_<date>_<by>`: a parent's note for that morning, `seen` when she hearts it (v47) |
 | `breaks` | singleton `school_breaks`: `list` of `{ id, name, from, back (first day back, not included), kids, rest: [task ids], bonus }` (v45; `bonus` v46: tokens a day, missing = 5, 0 = off) |
 | `lock` | singleton `locked`: `by`, `at`. Once it exists, Clear all activity is gone on every phone |
 
@@ -271,6 +273,16 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - A routine paused by hand and picked to rest is made Active on Save, so it returns after the break. A break stays on Routines for 14 days after it ends, so a wrong date can be fixed; older ones stay in the record (their days must not turn into misses).
 - Her Today and Tonight's check say what's resting and until when. Her School card hides while Study time rests, unless a test is coming.
 - **Not quite on signed-off homework** also clears the sign-off, so it needs a new one when she ticks it again.
+
+## v47 (Dec 23, 2026): check-ins, closing the day, cartoons
+
+- **Why** (Chris asked about rewarding opening the app, to build a habit): opening earns nothing, ticking does. `HABIT` holds every number. **Morning check-in**: any task ticked by 7:00 on school days (they leave then; breakfast is 6:30), 11:00 on weekends, breaks and story nights (`habitCut`). **Evening**: a tick, or closing her day, from 5 PM. Both = a good day; **5 good days of Mon–Sun = +25**. A miss is an empty dot: never a streak that resets, never tokens taken away. Dec 23–27 is a practice week (check-ins pay, no +25). Only her own Undo takes a check-in back; a parent's Not quite doesn't.
+- `checkin` counts in `bank`, `earnedOn`, the statement and the weekly totals: a new earning type has to be added to all of them.
+- **Closing the day** (`KID_VIEWS.close`): one question a night (`NIGHT_Q`) → Wonder Jar → the cartoon → Day complete. Her last task after 5 PM opens it once (`maybeClose`). Open tasks never lock it. **The cartoon plays every night, happy thought or not** (Chris), so the jar stays something she wants to do. Stitch still reads only the jar's date.
+- **`cartoons.js`** (`Film`): SVG art, the player, `STORY` (The Runaway Thread, 12 chapters, Dec 23 – Jan 3, each sews a patch on her quilt) and `JOKES` (60, same one for both girls each night). A beat is `[who | null, words, { do, to, put, on, off }]`. Chapters open at 5 PM on their night, play in order, and can be caught up until Jan 10 (`filmTonight`). Parents watch any of them from Settings. Keep it gentle: nothing about bodies or weight, and nothing for or against Santa.
+- Parents leave **a note for the morning** at Tonight (`morningNoteBox`).
+- Left out on purpose: a shared reward for both girls (one could feel blamed). **Next idea:** the girls draw their own 4-frame cartoons, a parent approves, and it becomes her sister's surprise.
+- Test: `tools/test_habit.js`.
 
 ## v46 (Dec 23, 2026)
 
