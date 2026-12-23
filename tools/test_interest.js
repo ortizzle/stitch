@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.goto(URL); await p.waitForTimeout(400);
   await p.click('.modal-box button:has-text("Sedona")'); await p.waitForTimeout(300);
   await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove());
-    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 150 tokens per 30 min
+    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPerDollar: 50, meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 50 tokens = $1 and 150 per 30 min
     put({ id: 'a1', type: 'adjust', kid: 'sedona', kind: 'merit', amt: 1500, by: 'kat', at: Date.now() });
     put({ id: 'goal_sedona', type: 'goal', kid: 'sedona', title: 'Earbuds', cents: 2500 });
     askWithdraw('sedona', 'save', 10); accrueInterest(); });

@@ -32,7 +32,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `payout` | cash handed over (Stitch only keeps track; it never moves money) |
 | `pitch` | a job a kid proposes with her price; parents approve, counter (`counterCents`, `counterNote`) or decline; approval creates an Extra `x_<pitch>` |
 | `goal` | `goal_<kid>`: savings goal `title`, `cents`; `done`, `doneAt` once her savings are used for it |
-| `settings` | singleton `v`: `meritPerDollar` 50, `meritPer30` 150, `screenCapMin` 180, `ontime` 5, `kudos` 10, `lockFactor` 1.5, `tRespGreat` 15, `tRespOk` 5, `tEffStrong` 10, `tEffOk` 5, `interestPct` 2, `interestCapDollars` 0 (no cap), `tutorName` (the tutor's name lives only here, in the private Gist, never in the repo) |
+| `settings` | singleton `v`: `meritPerDollar` 100 (v48; was 50), `meritPer30` 150, `screenCapMin` 180, `ontime` 5, `kudos` 10, `lockFactor` 1.5, `tRespGreat` 15, `tRespOk` 5, `tEffStrong` 10, `tEffOk` 5, `interestPct` 2, `interestCapDollars` 0 (no cap), `tutorName` (the tutor's name lives only here, in the private Gist, never in the repo) |
 | `profile` | `profile_<person>`: chosen theme, and `house`: her Red Rising Color copied from the Howler Pack |
 | `adjust` | a parent's Bank change: `kind` `merit`/`usd`/`screen`, signed `amt`, `reason` (shown in her ledger) |
 | `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
@@ -279,8 +279,8 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - **👯 Saver twin** (Chris: a companion showing what they'd have if they earned every token every day and saved it all; he wants them to respect investment and consistency). `twinCard` in her Bank opens `twinSheet`. **So far** (`twinPast`, whole days through yesterday, 120 at most): her tokens and the twin's, her closest day, and three amounts (now, if she'd saved all she earned, the twin). **From here** (`twinAhead`, 3 months / 6 months / 1 year): both save every token, from what she has today, with Sunday interest. Derived only: nothing stored, nothing paid.
 - **Fair by design**: the twin gets everything she got plus the shortfall (`twinShort`), so she's never behind. Skips, breaks, passes and work still waiting for a check cost nothing. Keep the tone inviting: the closest day and “one more task a day adds $X” matter more than the gap.
 - Colors `TWIN` (green you, indigo twin) pass the palette checker with direct labels; re-run it if you change one.
-- The amounts are money the parents would owe: a full list saved for a year is about $1,800 a girl at 50 tokens = $1 and 2% a week. If Chris lowers `interestPct`, everything here follows.
-- **Grown-ups' cartoon** (`filmCard`, on Family from 5 PM, parents' own phones only): the same chapter or joke, with their own quilt.
+- **100 tokens = $1** (Chris, same day: "this will keep the math simple for everyone"; was 50), 2% interest kept. `migrateV48` moves a saved rate once. Cash goes back to tokens at the rate she paid (`paidRate`), so old 50-token dollars can't double. The twin's amounts are money the parents would owe: a full list saved for a year is about $900 a girl.
+- **Grown-ups' cartoon** (`filmCard`, on Family, parents' own phones only): the same chapter or joke, with their own quilt, **from that morning, ahead of the girls' 5 PM** (Chris).
 - Test: `tools/test_twin.js`.
 
 ## v47 (Dec 23, 2026): check-ins, closing the day, cartoons

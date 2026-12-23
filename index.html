@@ -514,7 +514,7 @@ const SLOTS = [
 const slotOf = id => SLOTS.find(s => s.id === id) || SLOTS[3];
 const CAT_IC = { quest: '⚡', pitch: '💡', home: '🏠', hygiene: '🪥', school: '📚', body: '🏃', pets: '🐕', kitchen: '🍽️', room: '🛏️', heart: '💛', extra: '⭐', kind: '💛' };   // icons in her Bank statement
 const CATS = { quest: 'Side quests', pitch: 'Pitched jobs', home: 'Around the house', hygiene: 'Hygiene', school: 'School', body: 'Moving', pets: 'Pets', kitchen: 'Kitchen', room: 'Room & laundry', heart: 'Heart', extra: 'Extras', kind: 'Caught being kind' };
-const DEFAULTS = { meritPerDollar: 50, meritPer30: 100, screenBlock: 45, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50, interestPct: 2, interestCapDollars: 0 };
+const DEFAULTS = { meritPerDollar: 100, meritPer30: 100, screenBlock: 45, screenCapMin: 180, ontime: 5, kudos: 10, respect: 10, lockFactor: 1.5, tRespGreat: 15, tRespOk: 5, tEffStrong: 10, tEffOk: 5, tutorName: '', partialPct: 50, interestPct: 2, interestCapDollars: 0 };
 function settings() { return Object.assign({}, DEFAULTS, (get('settings') || {}).v || {}); }
 const THEMES = [
   { id: 'clean', name: 'Clean' }, { id: 'scrapbook', name: 'Sticker scrapbook' }, { id: 'pencil', name: 'Colored pencil' }, { id: 'crochet', name: 'Crochet' },
@@ -593,6 +593,11 @@ function migrateV44() {   // the bins come back in only after the truck (a windo
   if (!get('seeded') || get('seeded_v44')) return;
   ['trashin', 'recyclein'].forEach(id => { const t = get('task_' + id); if (t && !t.win) put(Object.assign({}, t, { win: { same: true, from: '15:00', after: '15:00', until: '21:30' }, photo: true })); });
   put({ id: 'seeded_v44', type: 'flag', at: Date.now() });
+}
+function migrateV48() {   // 100 tokens = $1 for everyone (Chris, Dec 23, 2026: "keep the math simple"); once, so a rate a parent sets later stays
+  if (!get('seeded') || get('seeded_v48')) return;
+  const cur = get('settings'); if (cur && cur.v && cur.v.meritPerDollar && cur.v.meritPerDollar !== 100) put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { meritPerDollar: 100 }) }));
+  put({ id: 'seeded_v48', type: 'flag', at: Date.now() });
 }
 function migrateV38() {   // pitch deals made before v38 were filed under Side quests
   if (!get('seeded') || get('seeded_v38')) return;
@@ -1210,7 +1215,7 @@ function habitCard(kid, forParent) {
 // the cartoon: every night, whether or not she adds a happy thought (Chris: "play the cartoon every night"). The holiday story first, in order, then a joke a night
 const filmSeen = (kid, f) => !!get('film_' + kid + '_' + f.key);
 function storyHas(kid) { return Film.STORY.filter(f => filmSeen(kid, f)).map(f => f.n); }
-function storyOut(f) { const t = AZ.today(); return f.date < t || (f.date === t && AZ.nowMin() >= HABIT.evening); }   // a chapter opens at 5 PM on its night, then any time
+function storyOut(f, id) { const t = AZ.today(); return f.date < t || (f.date === t && (isParent(id) || AZ.nowMin() >= HABIT.evening)); }   // the girls at 5 PM on its night; grown-ups any time that day (Chris: "can the parents get the cartoon before the kids?")
 const storyLast = () => AZ.addDays(Film.STORY[Film.STORY.length - 1].date, 7);   // a week to catch up on missed chapters
 function filmTonight(kid) {
   const t = AZ.today(), due = Film.STORY.filter(f => f.date <= t);
@@ -1224,8 +1229,8 @@ function watchFilm(kid, f, closing) {
     onClose: () => render(),
     buttons: (box, close) => {
       const nx = f.n != null && kid && Film.STORY[f.n + 1], b = (t, c, run) => box.appendChild(h('button', { class: 'fb' + c, onclick: run }, t));
-      if (nx && storyOut(nx) && !filmSeen(kid, nx)) b('▶ Next chapter: ' + nx.title, '', () => { close(); watchFilm(kid, nx, closing); });
-      if (closing) b('Finish my day 🌙', nx && storyOut(nx) && !filmSeen(kid, nx) ? ' g' : '', () => { close(); closeDay(kid); }); else b('Done', nx && storyOut(nx) && kid && !filmSeen(kid, nx) ? ' g' : '', close);
+      if (nx && storyOut(nx, kid) && !filmSeen(kid, nx)) b('▶ Next chapter: ' + nx.title, '', () => { close(); watchFilm(kid, nx, closing); });
+      if (closing) b('Finish my day 🌙', nx && storyOut(nx, kid) && !filmSeen(kid, nx) ? ' g' : '', () => { close(); closeDay(kid); }); else b('Done', nx && storyOut(nx, kid) && kid && !filmSeen(kid, nx) ? ' g' : '', close);
     } });
 }
 function storySheet(kid) {   // her quilt: tap a chapter to watch it again. For a parent (no kid): every chapter, and a joke, any time
@@ -1233,7 +1238,7 @@ function storySheet(kid) {   // her quilt: tap a chapter to watch it again. For 
     if (kid) { const q = h('div', { style: 'background:#19132F;border-radius:14px;padding:10px' }); q.appendChild(Film.quilt(storyHas(kid))); b.appendChild(q); }
     else b.appendChild(h('p', { class: 'small muted', style: 'margin:0', text: 'The Runaway Thread opens one chapter a night at 5 PM, Dec 23 to Jan 3. After that, a different joke every night. Watching here changes nothing on their phones.' }));
     const l = h('div', { class: 'list' });
-    Film.STORY.forEach(f => { const ok = !kid || storyOut(f); l.appendChild(h('button', { class: 'item', disabled: !ok, style: ok ? '' : 'opacity:.55', onclick: () => { close(); watchFilm(kid, f); } }, h('span', { style: 'font-size:22px;width:30px;text-align:center', 'aria-hidden': 'true', text: ok ? Film.P[f.n][1] : '🔒' }), h('span', { class: 't' }, h('b', { text: (f.n + 1) + ' · ' + f.title }), h('span', { text: !ok ? AZ.pretty(f.date) + ', 5 PM' : kid && filmSeen(kid, f) ? 'Watch again' : kid ? 'New · tap to watch' : AZ.pretty(f.date) })), ok ? h('span', { class: 'amt dim', text: '▶' }) : null)); });
+    Film.STORY.forEach(f => { const ok = !kid || storyOut(f, kid); l.appendChild(h('button', { class: 'item', disabled: !ok, style: ok ? '' : 'opacity:.55', onclick: () => { close(); watchFilm(kid, f); } }, h('span', { style: 'font-size:22px;width:30px;text-align:center', 'aria-hidden': 'true', text: ok ? Film.P[f.n][1] : '🔒' }), h('span', { class: 't' }, h('b', { text: (f.n + 1) + ' · ' + f.title }), h('span', { text: !ok ? AZ.pretty(f.date) + ', 5 PM' : kid && filmSeen(kid, f) ? 'Watch again' : kid ? 'New · tap to watch' : AZ.pretty(f.date) })), ok ? h('span', { class: 'amt dim', text: '▶' }) : null)); });
     b.appendChild(l);
     if (!kid) b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); watchFilm(null, Film.joke(Math.floor(Math.random() * Film.JOKES.length))); } }, '😂 Play any joke'));
   });
@@ -1602,8 +1607,12 @@ function askWithdraw(kid, to, n, why) {
   toast(w.ask ? 'Asked Mom or Dad for ' + swapAmt(to, get) + '. Your ' + give + ' tokens are on hold until they answer.' : saveCheer(kid, get));
 }
 function saveCheer(kid, cents) { const g = get_goal(kid), b = bank(kid); return 'Saved ' + money(cents) + (g ? '. ' + Math.min(100, Math.floor(b.saved / g.cents * 100)) + '% of the way to ' + g.title + '.' : '. Your savings are locked in.'); }
-function rebank(kid, from, n) {   // unused cash or screen time back into Merit, at the same rate, no approval needed
-  const w = wOpt(from), give = w.get * n, get = w.unit() * n, b = bank(kid);
+function paidRate(kid) {   // tokens she gave for each $1 of cash last time, so cash swapped at the old 50 never comes back as 100
+  const unit = wOpt('usd').unit(), last = all('swap').filter(s => s.kid === kid && s.status !== 'asked' && s.status !== 'no' && s.status !== 'cancel').map(s => Object.assign({ at: s.at }, swapOf(s))).filter(w => w.from === 'merit' && w.to === 'usd' && w.get > 0).sort((a, c) => c.at - a.at)[0];
+  return last ? Math.min(unit, Math.round(last.give / last.get * 100)) : unit;
+}
+function rebank(kid, from, n) {   // unused cash or screen time back into Merit, at the rate she paid, no approval needed
+  const w = wOpt(from), give = w.get * n, get = (from === 'usd' ? paidRate(kid) : w.unit()) * n, b = bank(kid);
   if (n < 1 || give > (from === 'usd' ? b.cents : b.screen)) return;
   put({ id: rid('swap'), type: 'swap', kid, from, to: 'merit', give, get, status: 'ok', at: Date.now(), date: AZ.today() }); render();
   toast(swapAmt(from, give) + ' is back in your bank as ' + get + ' tokens.');
@@ -1684,7 +1693,7 @@ function walletCard(kid) {   // cash and screen time she was given: use it, save
   if (b.screen >= blockMin()) rows.push(h('div', { class: 'between', style: 'gap:8px' }, h('span', null, h('b', { text: mins(b.screen) + ' screen time' }), h('div', { class: 'small muted', text: 'Book a weekend window below' })),
     h('button', { class: 'btn ghost', style: 'white-space:nowrap', onclick: () => rebank(kid, 'screen', 1) }, 'Put ' + blockMin() + ' min back')));
   if (!rows.length) return null;
-  return h('div', { class: 'card stack', style: 'gap:10px' }, h('b', { text: 'Yours to use' }), ...rows, h('div', { class: 'small muted', text: 'Back to tokens turns it into tokens again at the same rate.' }));
+  return h('div', { class: 'card stack', style: 'gap:10px' }, h('b', { text: 'Yours to use' }), ...rows, h('div', { class: 'small muted', text: 'Back to tokens gives you the tokens you paid for it.' }));
 }
 // Saving for a goal (Chris: "praise and encourage her saving for cash toward specific goals and desires"; "put towards the savings for the big goal … lock that in")
 function get_goal(kid) { const g = get('goal_' + kid); return g && !g.done ? g : null; }
@@ -1914,9 +1923,9 @@ function twinSheet(kid) {
   });
 }
 function filmCard() {   // the grown-ups' own cartoon night (Chris, Dec 23, 2026): same chapter or joke, their own quilt
-  const id = realMe(); if (!isParent(id) || AZ.nowMin() < HABIT.evening) return null;
+  const id = realMe(); if (!isParent(id)) return null;
   const f = filmTonight(id), seen = filmSeen(id, f), st = f.n != null;
-  return h('button', { class: 'card between', 'data-film': '1', style: 'width:100%;text-align:left;border:0;gap:10px;cursor:pointer;font:inherit;' + (seen ? 'color:inherit' : 'background:#2C2350;color:#fff'), onclick: () => watchFilm(id, f) }, h('span', { style: 'flex:1;min-width:0' }, h('b', { text: seen ? 'You’ve seen tonight’s cartoon' : st ? 'Your cartoon: chapter ' + (f.n + 1) : 'Your cartoon tonight' }), h('div', { class: 'small', style: seen ? 'color:var(--muted)' : 'color:#D5CDF2', text: st ? f.title + ' · ' + storyHas(id).length + ' of ' + Film.STORY.length + ' patches on your quilt' : 'The same joke the girls get, so you can laugh about it together' })), h('span', { style: 'font-size:24px', 'aria-hidden': 'true', text: seen ? '🧵' : '🎬' }));
+  return h('button', { class: 'card between', 'data-film': '1', style: 'width:100%;text-align:left;border:0;gap:10px;cursor:pointer;font:inherit;' + (seen ? 'color:inherit' : 'background:#2C2350;color:#fff'), onclick: () => watchFilm(id, f) }, h('span', { style: 'flex:1;min-width:0' }, h('b', { text: seen ? 'You’ve seen today’s cartoon' : st ? 'Your cartoon: chapter ' + (f.n + 1) : 'Your cartoon: today’s joke' }), h('div', { class: 'small', style: seen ? 'color:var(--muted)' : 'color:#D5CDF2', text: st ? f.title + ' · ' + storyHas(id).length + ' of ' + Film.STORY.length + ' patches' + (AZ.nowMin() < HABIT.evening ? ' · the girls get it at 5 PM' : '') : 'The girls get the same one' + (AZ.nowMin() < HABIT.evening ? ' at 5 PM' : '') })), h('span', { style: 'font-size:24px', 'aria-hidden': 'true', text: seen ? '🧵' : '🎬' }));
 }
 function goalBar(kid, g, have) {   // what she put in (green) and the interest the bank paid (gold), toward the goal
   const sv = savedAt(kid, Date.now() + 1), intC = Math.max(0, Math.min(have, sv.int)), dep = Math.max(0, have - intC), pc = c => Math.min(100, c / g.cents * 100);
@@ -3272,7 +3281,7 @@ async function boot() {
   if (!PREVIEW) {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); }
+    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); }
     accrueInterest(); driveCheck();
     render();
   }
@@ -3284,7 +3293,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
   const id = realMe(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); if (!isParent(id)) applyAuto(id); }
+  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); if (!isParent(id)) applyAuto(id); }
   accrueInterest(); driveCheck();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();

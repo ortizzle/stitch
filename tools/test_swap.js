@@ -8,7 +8,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await p.goto(URL); await p.waitForTimeout(400);
   await p.click('.modal-box button:has-text("River")'); await p.waitForTimeout(300);
   await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove());
-    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 150 tokens per 30 min
+    DB.records.settings = { id: 'settings', type: 'settings', v: { meritPerDollar: 50, meritPer30: 150, screenBlock: 30 }, updatedAt: 1 };   // these tests were written for 50 tokens = $1 and 150 per 30 min
     Object.values(DB.records).filter(r => ['swap', 'adjust', 'inst', 'kudos', 'tutor', 'payout', 'screen', 'goal'].includes(r.type)).forEach(r => delete DB.records[r.id]);
     for (let i = 0; i < 5; i++) put({ id: 'k' + i, type: 'kudos', kid: 'river', by: 'kat', trait: 'kind', amt: 100, date: AZ.today(), at: Date.now() });
     put({ id: 'old1', type: 'swap', kid: 'river', to: 'usd', merit: 50, qty: 100, at: Date.now(), date: AZ.today() });   // an older swap, no status
