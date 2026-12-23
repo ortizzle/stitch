@@ -304,7 +304,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v47 · check-ins, closing the day, cartoons';
+const APP_VERSION = 'v48 · saver twin, cartoons for grown-ups';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1517,6 +1517,7 @@ KID_VIEWS.bank = function (app) {   // direction B (Chris, Dec 18, 2026: "the ba
   col.appendChild(goalCard(kid));
   if (st.interestPct > 0 && (b.saved > 0 || get_goal(kid))) col.appendChild(h('div', { class: 'card tip' }, h('div', { 'aria-hidden': 'true', style: 'font-size:22px;line-height:1', text: '💡' }),
     h('div', { class: 'small' }, h('b', { text: 'What’s interest? ' }), 'The bank pays you a little extra every Sunday for each dollar you leave in savings. Leave it longer and it grows faster.')));
+  col.appendChild(twinCard(kid));
   { const rq = requestsCard(kid); if (rq) col.appendChild(rq); }
   { const wl = walletCard(kid); if (wl) col.appendChild(wl); }
   // screen time booking
@@ -1825,6 +1826,98 @@ function savingsChart(kid) {   // savings at the end of each of the last 8 weeks
   return h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted', text: 'Your savings, week by week' }), svg,
     h('div', { class: 'row small', style: 'gap:14px;flex-wrap:wrap' }, key('#1F7A55', 'You put in ' + money(last.dep)), key('#E3A21A', 'Interest earned ' + money(last.int))));
 }
+// Her saver twin (Chris, Dec 23, 2026: "a companion… if the kids earned all of their tokens each day and what would happen if they saved everything…
+// respect investment and consistency"). Make-believe: she did everything on the list, every day, and saved every token. Nothing here is stored or paid.
+const TWIN = { you: '#1F7A55', twin: '#4B4FE0', days: 120, min: 3 };
+const toCents = (merit, usd) => merit * 100 / settings().meritPerDollar + (usd || 0);
+const dollars = c => c < 10000 ? money(Math.round(c)) : '$' + Math.round(c / 100).toLocaleString();
+function twinShort(r) {   // tokens left on the table for one finished day's task: the full amount less what she got. Skips, breaks, passes, and anything still waiting for a check cost nothing
+  if (excused(r) || gone(r) || r.status === 'rejected' || r.kids && !r.claimedBy || payKind(r) === 'usd' || (isDone(r) && !counts(r))) return 0;
+  const full = r.steps && r.steps.length ? r.steps[0].amt : (r.boost != null ? r.boost : r.merit || 0) + (r.by && r.kind === 'routine' ? settings().ontime : 0);
+  return Math.max(0, full - (isDone(r) ? r.earned || 0 : 0));
+}
+let TWIN_MEMO = null;
+function twinPast(kid) {   // whole days only, from her first finished task through yesterday
+  const today = AZ.today(), key = kid + _ver + today; if (TWIN_MEMO && TWIN_MEMO.key === key) return TWIN_MEMO.v;
+  const first = all('inst').filter(r => r.kid === kid && r.finishedAt).reduce((m, r) => Math.min(m, r.finishedAt), Infinity), days = []; let you = 0, twin = 0, yBal = 0, tBal = 0;
+  if (first < Infinity) {
+    let d = AZ.dateKey(first); const lo = AZ.addDays(today, -TWIN.days); if (d < lo) d = lo; const seen = new Set();
+    for (; d < today; d = AZ.addDays(d, 1)) {
+      const e = earnedOn(kid, d); let miss = 0;
+      listFor(kid, d).forEach(r => { if (seen.has(r.id) || r.winNext || (r.kind === 'weekly' ? r.due !== d : r.date !== d)) return; seen.add(r.id); miss += twinShort(r); });
+      if (d >= HABIT.from) ['am', 'pm'].forEach(p => { if (!get(ckId(kid, d, p))) miss += HABIT.part; });
+      if (AZ.weekday(d) === 0 && AZ.weekKey(d) >= HABIT.weekFrom && !get(ckId(kid, AZ.weekKey(d), 'week'))) miss += HABIT.week;
+      you += e.merit; twin += e.merit + miss; yBal += toCents(e.merit, e.cents); tBal += toCents(e.merit + miss, e.cents);
+      if (AZ.weekday(d) === 0) { yBal += interestFor(Math.round(yBal)); tBal += interestFor(Math.round(tBal)); }
+      days.push({ d, you: e.merit, twin: e.merit + miss });
+    }
+  }
+  const v = { days, you, twin, yBal, tBal, from: days.length ? days[0].d : null, pct: twin ? Math.min(100, Math.round(you / twin * 100)) : 0, best: days.filter(x => x.twin > 0 && x.you > 0).sort((a, c) => c.you / c.twin - a.you / a.twin)[0] || null };
+  TWIN_MEMO = { key, v }; return v;
+}
+function twinWeeks(kid, meritWk, weeks) {   // week by week from what she has today, saving every token, with Sunday interest
+  const b = bank(kid), out = [Math.max(0, toCents(b.merit + b.held, b.cents) + b.saved)]; let bal = out[0], int = 0;
+  for (let i = 0; i < weeks; i++) { bal += toCents(meritWk); const c = interestFor(Math.round(bal)); bal += c; int += c; out.push(bal); }
+  return { out, end: bal, int };
+}
+function twinAhead(kid, weeks) {
+  const p = twinPast(kid), last = p.days.slice(-28), mine = last.length ? Math.round(last.reduce((n, x) => n + x.you, 0) / last.length * 7) : 0;
+  const by = tasks().filter(t => t.kids.includes(kid) && !t.weekly && t.by).reduce((n, t) => n + settings().ontime * (t.days || []).length, 0);
+  const full = Math.max(mine, weeklyMeritAll(kid) + by + HABIT.part * 14 + HABIT.week);
+  return { mine, full, you: twinWeeks(kid, mine, weeks), more: twinWeeks(kid, Math.min(full, mine + 35), weeks), twin: twinWeeks(kid, full, weeks) };
+}
+function twinCard(kid) {
+  const p = twinPast(kid), ready = p.days.length >= TWIN.min, a = ready ? twinAhead(kid, 52) : null;
+  return h('button', { class: 'card stack', 'data-twin': '1', style: 'width:100%;text-align:left;border:0;gap:8px;cursor:pointer;color:inherit;font:inherit', onclick: () => twinSheet(kid) },
+    h('div', { class: 'between' }, h('b', { text: '👯 You and your saver twin' }), h('span', { class: 'muted', text: '›' })),
+    ready ? h('div', { class: 'row', style: 'gap:10px' }, twinFig(TWIN.you, 'You, in a year', dollars(a.you.end)), twinFig(TWIN.twin, 'Your twin, in a year', dollars(a.twin.end))) : null,
+    h('div', { class: 'small muted', text: ready ? 'If you both save every token. Tap to see how to catch up.' : 'She does everything on your list and saves it all. ' + (p.days.length ? 'A few more days and you can compare.' : 'Start earning and see how close you get.') }));
+}
+function twinFig(c, label, v) { return h('div', { style: 'flex:1;min-width:0;border-left:4px solid ' + c + ';padding-left:10px' }, h('div', { class: 'small muted', text: label }), h('div', { style: 'font-family:var(--head);font-size:22px;font-weight:700', text: v })); }
+function twinBar(c, label, v, frac) { return h('div', { class: 'stack', style: 'gap:3px' }, h('div', { class: 'between small' }, h('span', { text: label }), h('b', { text: v })), h('div', { style: 'height:12px;border-radius:4px;background:var(--line);overflow:hidden' }, h('div', { style: 'height:100%;border-radius:0 4px 4px 0;background:' + c + ';width:' + Math.max(1, Math.min(100, frac * 100)) + '%' }))); }
+function twinChart(a, weeks) {   // two lines, one scale; drag or tap for any week
+  const W = 340, H = 190, pad = { l: 44, r: 10, t: 12, b: 24 }, max = a.twin.end, raw = max / 100 / 3, mag = Math.pow(10, Math.floor(Math.log10(Math.max(1, raw)))), stp = [1, 2, 5, 10].map(k => k * mag).find(k => k >= raw) * 100, top = Math.ceil(max / stp) * stp;
+  const x = i => pad.l + (W - pad.l - pad.r) * i / weeks, y = v => pad.t + (H - pad.t - pad.b) * (1 - v / top), svg = document.createElementNS(SVGNS, 'svg');
+  const el = (n, o, t) => { const g = document.createElementNS(SVGNS, n); for (const k in o) g.setAttribute(k, o[k]); if (t != null) g.textContent = t; svg.appendChild(g); return g; };
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img'); svg.setAttribute('style', 'touch-action:pan-y;display:block'); svg.setAttribute('aria-label', 'After ' + weeks + ' weeks: you ' + dollars(a.you.end) + ', your twin ' + dollars(a.twin.end));
+  for (let v = 0; v <= top; v += stp) { el('line', { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: '#E4E6EE' }); el('text', { x: pad.l - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 10.5, fill: '#555B6B' }, '$' + Math.round(v / 100).toLocaleString()); }
+  [0, .5, 1].forEach(f => { const w = Math.round(weeks * f); el('text', { x: x(w), y: H - 6, 'text-anchor': f ? f === 1 ? 'end' : 'middle' : 'start', 'font-size': 10.5, fill: '#555B6B' }, w ? AZ.pretty(AZ.addDays(AZ.today(), w * 7)).replace(/^\w+, /, '') : 'Today'); });
+  const cross = el('line', { y1: pad.t, y2: H - pad.b, stroke: '#7D8395', 'stroke-width': 1 }), dot = [[a.twin.out, TWIN.twin], [a.you.out, TWIN.you]].map(([o, c]) => { el('path', { d: 'M' + o.map((v, i) => x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join('L'), fill: 'none', stroke: c, 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }); return [el('circle', { r: 4.5, fill: c, stroke: '#fff', 'stroke-width': 2 }), o]; });
+  const read = h('div', { class: 'row small', style: 'gap:6px 14px;flex-wrap:wrap', 'aria-live': 'off' }), key = (c, t) => h('span', { class: 'row', style: 'gap:6px' }, h('span', { style: 'width:14px;height:4px;border-radius:2px;background:' + c }), h('span', { text: t }));
+  const at = i => { cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); dot.forEach(([c, o]) => { c.setAttribute('cx', x(i)); c.setAttribute('cy', y(o[i])); }); clear(read).append(h('b', { text: i ? AZ.pretty(AZ.addDays(AZ.today(), i * 7)).replace(/^\w+, /, '') + (i === 1 ? ' · 1 week' : ' · ' + i + ' weeks') : 'Today' }), key(TWIN.you, 'You ' + dollars(a.you.out[i])), key(TWIN.twin, 'Twin ' + dollars(a.twin.out[i]))); };
+  const mv = e => { const r = svg.getBoundingClientRect(); at(Math.max(0, Math.min(weeks, Math.round(((e.clientX - r.left) / r.width * W - pad.l) / (W - pad.l - pad.r) * weeks)))); };
+  svg.addEventListener('pointerdown', mv); svg.addEventListener('pointermove', mv); at(weeks);
+  return h('div', { class: 'stack', style: 'gap:6px' }, svg, read, h('div', { class: 'small muted', text: 'Slide your finger along the lines.' }));
+}
+function twinSheet(kid) {
+  let weeks = 52;
+  sheet('👯 You and your saver twin', b => {
+    const p = twinPast(kid), bk = bank(kid), now = Math.max(0, toCents(bk.merit + bk.held, bk.cents) + bk.saved), box = h('div', { class: 'stack' });
+    b.append(h('p', { style: 'margin:0', text: 'Your twin is make-believe. She does everything on your list, every day, and saves every token. Nobody does it all, but every task gets you closer.' }), box);
+    const draw = () => {
+      clear(box);
+      if (!p.days.length) { box.appendChild(h('div', { class: 'card muted', text: 'Finish a task today, and tomorrow you can start comparing.' })); return; }
+      box.append(h('div', { class: 'eyebrow', style: 'padding:0', text: 'So far · since ' + AZ.pretty(p.from) }),
+        twinBar(TWIN.you, 'You earned', p.you.toLocaleString() + ' tokens', p.twin ? p.you / p.twin : 0), twinBar(TWIN.twin, 'Your twin earned', p.twin.toLocaleString() + ' tokens', p.twin ? 1 : 0),
+        h('div', { style: 'font-weight:600', text: p.pct >= 95 ? 'You’re keeping up with your twin. Wow.' : 'You earned ' + p.pct + '% of what your twin did.' + (p.best ? ' Your closest day: ' + AZ.pretty(p.best.d) + ', ' + Math.min(100, Math.round(p.best.you / p.best.twin * 100)) + '%.' : '') }),
+        h('div', { class: 'list', style: 'background:var(--bg)' }, [['In your bank and savings now', now], ['If you’d saved everything you earned', p.yBal], ['Your twin: earned it all, saved it all', p.tBal]].map(([t, v]) => h('div', { class: 'item' }, h('span', { class: 't' }, t), h('b', { text: dollars(v) })))));
+      if (p.days.length < TWIN.min) { box.appendChild(h('div', { class: 'small muted', text: 'After ' + TWIN.min + ' days you can see where you’re both heading.' })); return; }
+      const a = twinAhead(kid, weeks), when = weeks === 52 ? 'a year' : weeks === 26 ? '6 months' : '3 months', extra = a.more.end - a.you.end;
+      box.append(h('div', { class: 'eyebrow', text: 'From here · if you both save every token' }),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'How long' }, [[13, '3 months'], [26, '6 months'], [52, '1 year']].map(([w, t]) => h('button', { class: weeks === w ? 'on' : '', 'aria-pressed': weeks === w ? 'true' : 'false', onclick: () => { weeks = w; draw(); } }, t))),
+        h('div', { class: 'row', style: 'gap:10px' }, twinFig(TWIN.you, 'You · ' + a.mine + ' a week', dollars(a.you.end)), twinFig(TWIN.twin, 'Twin · ' + a.full + ' a week', dollars(a.twin.end))), twinChart(a, weeks));
+      if (extra >= 100) box.appendChild(h('div', { class: 'card', 'data-more': '1', style: 'background:var(--cash-bg)' }, h('b', { style: 'color:var(--cash)', text: '🌱 One more task a day adds ' + dollars(extra) }), h('div', { class: 'small', text: 'Just one extra +5 task a day, saved for ' + when + '. Small and steady beats big and sometimes.' })));
+      if (a.you.int > 0) box.appendChild(h('div', { class: 'small', text: dollars(a.you.int) + ' of your ' + dollars(a.you.end) + ' would be interest: money your savings earned while you did nothing. Your twin’s would be ' + dollars(a.twin.int) + '.' }));
+      box.appendChild(h('div', { class: 'small muted', text: 'A guess, not a promise. It uses our family bank’s ' + settings().interestPct + '% a week. Real banks pay much less, which is why starting early and staying steady matter so much.' }));
+    };
+    draw();
+  });
+}
+function filmCard() {   // the grown-ups' own cartoon night (Chris, Dec 23, 2026): same chapter or joke, their own quilt
+  const id = realMe(); if (!isParent(id) || AZ.nowMin() < HABIT.evening) return null;
+  const f = filmTonight(id), seen = filmSeen(id, f), st = f.n != null;
+  return h('button', { class: 'card between', 'data-film': '1', style: 'width:100%;text-align:left;border:0;gap:10px;cursor:pointer;font:inherit;' + (seen ? 'color:inherit' : 'background:#2C2350;color:#fff'), onclick: () => watchFilm(id, f) }, h('span', { style: 'flex:1;min-width:0' }, h('b', { text: seen ? 'You’ve seen tonight’s cartoon' : st ? 'Your cartoon: chapter ' + (f.n + 1) : 'Your cartoon tonight' }), h('div', { class: 'small', style: seen ? 'color:var(--muted)' : 'color:#D5CDF2', text: st ? f.title + ' · ' + storyHas(id).length + ' of ' + Film.STORY.length + ' patches on your quilt' : 'The same joke the girls get, so you can laugh about it together' })), h('span', { style: 'font-size:24px', 'aria-hidden': 'true', text: seen ? '🧵' : '🎬' }));
+}
 function goalBar(kid, g, have) {   // what she put in (green) and the interest the bank paid (gold), toward the goal
   const sv = savedAt(kid, Date.now() + 1), intC = Math.max(0, Math.min(have, sv.int)), dep = Math.max(0, have - intC), pc = c => Math.min(100, c / g.cents * 100);
   return h('div', { class: 'stack', style: 'gap:6px' },
@@ -2018,6 +2111,7 @@ PARENT_VIEWS.family = function (app) {   // direction B (Chris, Dec 18, 2026: co
   const col = h('div', { class: 'stack' }); app.appendChild(col);
   col.appendChild(h('div', { class: 'row', style: 'gap:8px;align-items:stretch' }, KIDS.map(k => famTile(k.id, today))));
   col.appendChild(dayDots(today));
+  { const fc = filmCard(); if (fc) col.appendChild(fc); }
   const talk = talkItems(today);
   col.appendChild(h('div', { class: 'eyebrow', text: talk.length ? 'To talk about · ' + talk.length : 'To talk about' }));
   if (talk.length) {   // late ones: the first 2 per girl, then “N more late” (a long red list reads as a scolding, and hides the decisions)
