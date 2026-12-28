@@ -183,6 +183,7 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .dtile .v{font-family:var(--head);font-size:21px;font-weight:700}
 .card.word{background:var(--ac-soft)}
 .banner{background:#12161F;color:#fff;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:center}
+.rwd .chip,.rwd .seg button{min-height:44px}
 .banner .small{color:#C9CCD8}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tile{background:var(--card);border-radius:14px;padding:12px}
@@ -304,7 +305,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v48 · saver twin, cartoons for grown-ups';
+const APP_VERSION = 'v49 · she just did something';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1183,7 +1184,7 @@ function checkinSum(kid, a, b) { return all('checkin').reduce((s, k) => s + (k.k
 function habitWeek(kid, wk) { return Array.from({ length: 7 }, (_, i) => { const date = AZ.addDays(wk, i), am = !!get(ckId(kid, date, 'am')), pm = !!get(ckId(kid, date, 'pm')); return { date, am, pm, good: am && pm }; }); }
 function habitSync(kid, undo) {   // on her own phone: writes the check-ins her ticks earned; only her own Undo takes one back (a parent's "Not quite" never does)
   if (PEEK || isParent(kid) || Local.get('me', '') !== kid) return;
-  const today = AZ.today(), mine = all('inst').filter(r => r.kid === kid && isDone(r) && r.finishedAt && !r.lateClaim);
+  const today = AZ.today(), mine = all('inst').filter(r => r.kid === kid && isDone(r) && r.finishedAt && !r.lateClaim && !r.reward);   // a parent's reward isn't her tick
   [AZ.addDays(today, -1), today].forEach(date => { if (date < HABIT.from) return;
     const first = (a, b) => mine.map(r => r.finishedAt).concat(a >= HABIT.evening && get('close_' + kid + '_' + date) ? get('close_' + kid + '_' + date).at : []).filter(t => t >= AZ.at(date, minsHM(a)) && t < AZ.at(date, minsHM(b))).sort((x, y) => x - y)[0];
     [['am', first(4 * 60, habitCut(kid, date))], ['pm', first(HABIT.evening, 24 * 60)]].forEach(([part, at]) => { const id = ckId(kid, date, part); if (at && !get(id)) put({ id, type: 'checkin', kid, date, part, at, amt: HABIT.part }); else if (!at && undo && date === today && get(id)) del(id); });
@@ -1313,6 +1314,7 @@ KID_VIEWS.today = function (app) {
   { const sc = summaryCard(kid, false); if (sc) col.appendChild(sc); }
   { const ic = interestCheer(kid); if (ic) col.appendChild(ic); }
   { const gm = goalMilestone(kid); if (gm) col.appendChild(gm); }
+  all('inst').filter(r => r.reward && r.kid === kid && isDone(r) && (r.date === today || (r.cheerSeen && AZ.dateKey(r.cheerSeen) === today))).sort((a, c) => a.sent - c.sent).forEach(r => col.appendChild(rewardBanner(r)));   // stays for the day after the celebration
   // Caught being kind today
   all('kudos').filter(k => k.kid === kid && k.date === today).slice(-1).forEach(k => col.appendChild(h('div', { class: 'banner' }, h('div', { style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;color:#3D2600;display:flex;align-items:center;justify-content:center;flex:none' }, icon(IC.star)), h('div', null, h('div', { style: 'font-weight:700', text: person(k.by).title + ' caught you being ' + k.trait + ' · +' + k.amt }), k.note ? h('div', { class: 'small', text: '“' + k.note + '”' }) : null))));
   // Next up
@@ -1450,7 +1452,7 @@ function itemRow(r, kid) {
   if (wait) sub.push('Waiting for sign-off');
   if (d && r.claimed && !r.verified) sub.push('Waiting for Mom or Dad to confirm');
   if (photoOwed(r)) sub.push('📷 Add your photo to get the tokens');
-  if (r.byParent) sub.push('Marked by ' + person(r.byParent).title);
+  if (r.byParent) sub.push((r.reward ? 'Noticed by ' : 'Marked by ') + person(r.byParent).title);
   if (r.status === 'rejected') sub.push('Not quite: ' + (r.why || 'ask Mom or Dad'));
   if (r.status === 'skipask') sub.push('You asked to skip · waiting for Mom or Dad');
   if (r.skipNo && !d) sub.push('Mom or Dad said it’s still on today');
@@ -2133,6 +2135,7 @@ PARENT_VIEWS.family = function (app) {   // direction B (Chris, Dec 18, 2026: co
   col.appendChild(h('div', { class: 'row' },
     h('button', { class: 'btn', style: 'flex:1', onclick: () => sendSheet() }, '+ Send a task'),
     h('button', { class: 'btn ghost', style: 'flex:1', onclick: () => kudosSheet() }, 'Caught being kind')));
+  col.appendChild(h('button', { class: 'btn ghost big', onclick: () => rewardSheet() }, '⭐ She just did something'));
   KIDS.forEach(k => { const sc = summaryCard(k.id, true); if (sc) col.appendChild(sc); });
   const ck = checkItems(today).length;
   col.appendChild(h('button', { class: 'btn ghost big', onclick: () => go('check') }, ck ? 'Tonight’s check · ' + plural(ck, 'item') + ' to look over' : 'Tonight’s check'));
@@ -2233,6 +2236,7 @@ PARENT_VIEWS.kid = function (app) {
   col.appendChild(h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Tokens' }), h('div', { class: 'v', text: b.merit })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Money' }), h('div', { class: 'v', text: money(b.cents) })), h('div', { class: 'tile' }, h('div', { class: 'small muted', text: 'Screen' }), h('div', { class: 'v', text: mins(b.screen) }))));
   col.appendChild(h('button', { class: 'btn ghost', style: 'border-color:' + kidColor(kid), onclick: () => peekAt(kid) }, '👀 See ' + person(kid).name + '’s screens'));
   col.appendChild(h('div', { class: 'row' }, h('button', { class: 'btn', style: 'flex:1', onclick: () => sendSheet({ kid }) }, '+ Send ' + person(kid).name + ' a task'), h('button', { class: 'btn ghost', onclick: () => kudosSheet(kid) }, 'Kindness')));
+  col.appendChild(h('button', { class: 'btn ghost big', onclick: () => rewardSheet(kid) }, '⭐ She just did something'));
   col.appendChild(habitCard(kid, true));
   const sch = get('school_' + kid);
   if (sch) col.appendChild(h('div', { class: 'card stack', style: 'gap:6px' }, h('div', { class: 'between' }, h('b', { text: 'School' }), h('span', { class: 'small muted', text: 'from her phone · ' + AZ.pretty(sch.date) })),
@@ -2253,7 +2257,8 @@ function parentTaskSheet(r) {
       if (r.claimed && !r.verified) b.appendChild(h('button', { class: 'btn big good', onclick: () => { patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me() })); close(); render(); toast('Confirmed'); } }, 'Confirm it'));
       const amt = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: payKind(r) === 'usd' ? (r.earned || 0) / 100 : (r.earned || 0) });
       b.append(h('label', { class: 'f' }, 'What it earned (' + (payKind(r) === 'usd' ? '$' : 'Tokens') + ')', amt), h('button', { class: 'btn ghost big', onclick: () => { const v = payKind(r) === 'usd' ? Math.round(parseFloat(amt.value) * 100) : parseInt(amt.value, 10); if (!(v >= 0)) return; patch(r.id, Object.assign({}, stripVirtual(r), { earned: v, adjustedBy: me() })); close(); render(); toast('Updated'); } }, 'Save the amount'));
-      b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); notQuite(r); } }, 'Not quite · send it back'));
+      if (r.reward) b.appendChild(h('button', { class: 'btn ghost big', style: 'color:var(--bad)', onclick: () => { close(); confirmSheet('Take this back?', r.title + ' and its ' + fmtPay(r, r.earned || 0) + ' come off ' + who + '’s list and Bank.', 'Take it back', () => { del(r.id); render(); toast('Taken back'); }); } }, 'Take it back'));   // it was never on her list, so there's nothing to send back
+      else b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); notQuite(r); } }, 'Not quite · send it back'));
     });
     return;
   }
@@ -2360,10 +2365,58 @@ function kudosSheet(kid) {
       body.appendChild(h('div', { class: 'small muted', text: 'Pick all that fit: each one adds +' + each + '.' }));
       body.appendChild(h('div', { class: 'chips' }, KUDOS_TRAITS.map(t => h('button', { class: 'chip' + (traits.includes(t) ? ' on' : ''), 'aria-pressed': String(traits.includes(t)), onclick: () => { traits = traits.includes(t) ? traits.filter(x => x !== t) : traits.concat(t); draw(); } }, t))));
       body.appendChild(h('label', { class: 'f' }, 'What you noticed', note));
-      body.appendChild(h('button', { class: 'btn big', disabled: !n, onclick: () => { const ts = KUDOS_TRAITS.filter(x => traits.includes(x)); put({ id: rid('kudos'), type: 'kudos', kid: k, by: me(), traits: ts, trait: andList(ts), note: note.value.trim(), amt: each * ts.length, date: AZ.today(), at: Date.now() }); close(); render(); toast(person(k).name + ' gets +' + each * ts.length); } }, n ? 'Send · +' + each * n : 'Pick at least one')); };
+      body.appendChild(h('button', { class: 'btn big', disabled: !n, onclick: () => { const ts = KUDOS_TRAITS.filter(x => traits.includes(x)); put({ id: rid('kudos'), type: 'kudos', kid: k, by: me(), traits: ts, trait: andList(ts), note: note.value.trim(), amt: each * ts.length, date: AZ.today(), at: Date.now(), cheer: true }); close(); render(); toast(person(k).name + ' gets +' + each * ts.length); } }, n ? 'Send · +' + each * n : 'Pick at least one')); };
     draw();
   });
 }
+// ⭐ She just did something (Chris, Dec 28, 2026: "I will ask them to do a task and want to reward them retroactively"): a job that was never on her list,
+// saved as done and confirmed in one go. She gets a celebration the next time she opens Stitch; so does kindness ("pleasantly surprised").
+function rewardPicks() {   // jobs rewarded before, newest first, one tap to use again
+  const seen = new Set(); return all('inst').filter(r => r.reward).sort((a, c) => c.sent - a.sent).filter(r => { const k = r.title.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+}
+function rewardSheet(kid) {
+  const f = { who: kid || null, pay: 'merit', amt: 10 };
+  sheet('⭐ She just did something', (b, close) => {
+    const title = h('input', { class: 'f', placeholder: 'Unloaded the groceries' }), note = h('input', { class: 'f', placeholder: 'You did it the first time I asked!' });
+    const who = h('div', { class: 'chips' }), pay = h('div', { class: 'stack', style: 'gap:8px' }), go1 = h('button', { class: 'btn big good', onclick: () => send() });
+    const label = () => { go1.textContent = f.amt ? 'Reward · ' + fmtPay(f, f.amt) + (f.who === 'both' ? ' each' : '') : 'Send the praise'; };
+    const drawWho = () => { clear(who); KIDS.map(k => [k.id, k.name]).concat([['both', 'Both']]).forEach(([v, l]) => { const on = f.who === v; who.appendChild(h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), style: on && v !== 'both' ? 'color:#fff;background:' + kidColor(v) + ';border-color:' + kidColor(v) : '', onclick: () => { f.who = v; drawWho(); label(); } }, l)); }); };
+    const drawPay = () => { clear(pay).append(
+      h('div', { class: 'seg' }, h('button', { class: f.pay === 'merit' ? 'on' : '', onclick: () => { f.pay = 'merit'; f.amt = 10; drawPay(); } }, 'Tokens'), h('button', { class: f.pay === 'usd' ? 'on' : '', onclick: () => { f.pay = 'usd'; f.amt = 100; drawPay(); } }, 'Dollars')),
+      gradeAmtBox(f, f.amt, null, v => { f.amt = v; label(); })); };
+    const send = () => {
+      const t = title.value.trim(); if (!f.who) { toast('Who did it?'); return; } if (!t) { toast('What did she do?'); title.focus(); return; }
+      const now = Date.now(), ids = (f.who === 'both' ? KIDS.map(k => k.id) : [f.who]).map(k => put({ id: rid('x'), type: 'inst', kind: 'extra', kid: k, title: t, note: note.value.trim() || null, pay: f.pay, merit: f.amt, earned: f.amt, slot: 'anytime', date: AZ.today(), sent: now, from: me(), cat: 'quest', quest: true, reward: true, status: 'verified', verified: true, verifiedBy: me(), byParent: me(), finishedAt: now }).id);
+      close(); render(); toast((f.who === 'both' ? 'Both girls' : person(f.who).name) + (f.amt ? (f.who === 'both' ? ' get ' : ' gets ') + fmtPay(f, f.amt) + (f.who === 'both' ? ' each' : '') : ': praise sent'), { label: 'Undo', run: () => { ids.forEach(del); render(); } });
+    };
+    const picks = rewardPicks(); b.classList.add('rwd');
+    b.append(h('div', { class: 'eyebrow', style: 'padding:0', text: 'Who' }), who, h('label', { class: 'f' }, 'What she did', title));
+    if (picks.length) b.append(h('div', { class: 'small muted', text: 'Or one you’ve rewarded before' }), h('div', { class: 'chips' }, picks.map(r => h('button', { class: 'chip', onclick: () => { title.value = r.title; f.pay = payKind(r); f.amt = r.earned || 0; drawPay(); } }, r.title + (r.earned ? ' · ' + fmtPay(r, r.earned) : '')))));
+    b.append(pay, h('label', { class: 'f' }, 'A note for her (optional)', note), h('div', { class: 'small muted', text: 'It’s in her Bank right away, and she gets a celebration when she opens Stitch.' }), go1);
+    drawWho(); drawPay(); label();
+  });
+}
+const CHEER_DAYS = 14;
+function cheersFor(kid) {   // rewards and kindness she hasn't seen yet; kindness from before v49 has no `cheer`, so old ones never pop up
+  const cut = Date.now() - CHEER_DAYS * 864e5;
+  return all('inst').filter(r => r.reward && r.kid === kid && isDone(r) && !r.cheerSeen && r.sent > cut).map(r => ({ rec: r, at: r.sent, by: r.from, title: r.title, amt: r.earned ? fmtPay(r, r.earned) : '', note: r.note }))
+    .concat(all('kudos').filter(k => k.kid === kid && k.cheer && !k.cheerSeen && k.at > cut).map(k => ({ rec: k, at: k.at, by: k.by, title: 'Caught being ' + k.trait, amt: '+' + k.amt, note: k.note }))).sort((a, c) => a.at - c.at);
+}
+let CHEER_T = null;
+function cheerPop() {   // on open, on reopen, and within a minute while Stitch is open; waits its turn behind any sheet, a running task, closing the day or typing
+  clearTimeout(CHEER_T); const kid = me();
+  if (PREVIEW || PEEK || !kid || isParent(kid) || parentMode() || document.visibilityState !== 'visible') return;
+  const L = cheersFor(kid); if (!L.length) return;
+  if (document.querySelector('.modal-overlay') || VIEW === 'task' || VIEW === 'close' || document.activeElement.matches('input,textarea,select')) { CHEER_T = setTimeout(cheerPop, 1500); return; }
+  const names = [...new Set(L.map(x => person(x.by).title || person(x.by).name))];
+  sheet('🎉 ' + andList(names) + ' noticed!', (b, close) => {
+    b.appendChild(h('div', { 'aria-hidden': 'true', style: 'text-align:center;font-size:64px;line-height:1.1', text: '⭐' }));
+    L.forEach(x => b.appendChild(h('div', { class: 'notecard', 'data-cheer': '1', style: 'gap:8px' }, h('div', { class: 'between', style: 'gap:10px' }, h('b', { style: 'font-size:18px;min-width:0;overflow-wrap:anywhere', text: x.title }), x.amt ? h('span', { class: 'pill', style: 'flex:none;font-size:16px', text: x.amt }) : null), x.note ? h('div', { class: 'q', text: '“' + x.note + '”' }) : null, names.length > 1 ? h('div', { class: 'small muted', text: 'From ' + (person(x.by).title || person(x.by).name) }) : null)));
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { close(); confetti(); } }, 'Yay!'));
+  });
+  confetti(); const t = Date.now(); L.forEach(x => patch(x.rec.id, { cheerSeen: t })); render();
+}
+function rewardBanner(r) { return h('div', { class: 'banner', 'data-reward': '1' }, h('div', { 'aria-hidden': 'true', style: 'width:40px;height:40px;border-radius:12px;background:#F2B233;display:flex;align-items:center;justify-content:center;flex:none;font-size:22px', text: '⭐' }), h('div', { style: 'min-width:0' }, h('div', { style: 'font-weight:700;overflow-wrap:anywhere', text: (person(r.from).title || person(r.from).name) + ' noticed: ' + r.title + (r.earned ? ' · ' + fmtPay(r, r.earned) : '') }), r.note ? h('div', { class: 'small', text: '“' + r.note + '”' }) : null)); }
 function payoutSheet(kid, owed) {
   sheet('Payout to ' + person(kid).name, (b, close) => {
     const c = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: Math.max(0, owed) / 100 });
@@ -2417,7 +2470,7 @@ PARENT_VIEWS.check = function (app) {
 let CHK_ALL = {};
 function slotIdx(r) { const i = SLOTS.findIndex(s => s.id === (r.slot || 'anytime')); return r.kind === 'weekly' ? 99 : i < 0 ? 50 : i; }
 function doneRow(r) {
-  const meta = [AZ.clock(r.finishedAt)]; if (r.took != null) meta.push('took ' + mins(r.took)); if (r.auto_done) meta.push('by her app'); if (r.lateClaim) meta.push('this morning she said she did it last night (' + AZ.dayName(r.date) + ')'); else if (r.claimed) meta.push('she says without the app' + (r.claimMin ? ', ' + r.claimMin + ' min' : '')); if (r.byParent) meta.push('marked by ' + person(r.byParent).title); if (photoOwed(r)) meta.push('📷 photo not sent yet');
+  const meta = [AZ.clock(r.finishedAt)]; if (r.took != null) meta.push('took ' + mins(r.took)); if (r.auto_done) meta.push('by her app'); if (r.lateClaim) meta.push('this morning she said she did it last night (' + AZ.dayName(r.date) + ')'); else if (r.claimed) meta.push('she says without the app' + (r.claimMin ? ', ' + r.claimMin + ' min' : '')); if (r.byParent) meta.push((r.reward ? 'rewarded by ' : 'marked by ') + person(r.byParent).title); if (r.reward) meta.push(r.cheerSeen ? 'she saw it ' + AZ.clock(r.cheerSeen) : 'not seen yet'); if (photoOwed(r)) meta.push('📷 photo not sent yet');
   const wait = r.signoff && !r.signed;
   if (r.verified && !wait) meta.push('✓ ' + (r.quality === 'partial' ? 'partly' : r.quality === 'great' ? 'great, +' + (r.bonus || 0) + ' bonus' : 'checked'));
   if (oneOff(r)) meta.unshift(oneOff(r) === 'pitch' ? '💡 her pitch' : '⚡ added');
@@ -2936,7 +2989,7 @@ function statusOf(r) {
   if (r.status === 'passed') return 'Passed' + (r.passWhy ? ': ' + r.passWhy : '');
   if (!isDone(r)) return r.kind === 'routine' && r.date < AZ.today() ? 'Missed' : 'Not done yet';
   if (photoOwed(r)) return 'Done ' + AZ.clock(r.finishedAt) + ' · photo not sent yet';
-  const how = r.auto_done ? 'by her app' : r.byParent ? 'marked by ' + person(r.byParent).title : r.claimed ? 'she said, without the app' + (r.verified ? '' : ' · not confirmed') : r.verified ? 'checked ✓' : 'self-checked';
+  const how = r.auto_done ? 'by her app' : r.byParent ? (r.reward ? 'rewarded by ' : 'marked by ') + person(r.byParent).title : r.claimed ? 'she said, without the app' + (r.verified ? '' : ' · not confirmed') : r.verified ? 'checked ✓' : 'self-checked';
   return 'Done ' + AZ.clock(r.finishedAt) + (r.took != null ? ' · took ' + mins(r.took) : '') + ' · ' + how + (r.redone ? ' · redone' : '') + (r.quality === 'partial' ? ' · partly' : r.quality === 'great' ? ' · great (+' + (r.bonus || 0) + ' bonus)' : r.quality === 'good' ? ' · good' : '');
 }
 function catSheet(kid, rows, c) {
@@ -3283,11 +3336,13 @@ async function boot() {
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
     if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); }
     accrueInterest(); driveCheck();
-    render();
+    render(); cheerPop();
   }
 }
 setInterval(() => { if (TICK && VIEW === 'task') TICK(); }, 1000);
 setInterval(async () => { if (PREVIEW || document.visibilityState !== 'visible' || !parentMode() || !Sync.on()) return; if (await Sync.pull() && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 120000);
+setInterval(async () => { if (PREVIEW || PEEK || document.visibilityState !== 'visible' || !me() || parentMode() || !Sync.on()) return;   // her phone, while Stitch is open: a reward or a new task shows within a minute (v49)
+  if (await Sync.pull() && VIEW !== 'task' && VIEW !== 'close' && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); cheerPop(); }, 60000);
 setInterval(() => { if (VIEW !== 'task' && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 60000);
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
@@ -3297,6 +3352,7 @@ document.addEventListener('visibilitychange', async () => {
   accrueInterest(); driveCheck();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();
+  cheerPop();
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 if (window.OrtizDrive) try { OrtizDrive.init({ app: 'Stitch', prefix: 'stitch', getData: () => ({ records: Object.fromEntries(Object.entries(DB.records).filter(([, r]) => r.type !== 'passcode')) }), toast, allowed: driveAllowed, onChange: () => { if (VIEW === 'settings') render(); } }); } catch (e) { /* Drive is optional */ }
