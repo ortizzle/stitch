@@ -15,7 +15,7 @@ GitHub Pages serves `main` at https://ortizzle.github.io/stitch/. **Chris's stan
 - **DOM**: build with `h()`, events with `addEventListener`. No `innerHTML`, no inline `onclick`, no `alert`/`confirm`/`prompt` (use `sheet`, `confirmSheet`, `toast`).
 - **Dates**: always `AZ` (America/Phoenix). `AZ.addDays` uses `toISOString` on a UTC-midnight date: pure calendar arithmetic, safe. Never derive "today" from it. Weeks run **Mon–Sun** (`AZ.weekKey`), like the Howler Pack.
 - **Storage**: records live in **IndexedDB** (`stitch_db`, store `kv`, key `data`) since v16; see v16 below. Don't move them back to localStorage.
-- **Tests**: `node tools/test_smoke.js <port>`, `node tools/test_storage.js <port>`, `node tools/test_urgency.js <port>`, `node tools/test_swap.js <port>`, `node tools/test_interest.js <port>`, `node tools/test_routine_edit.js <port>`, `node tools/test_peek.js <port>`, `node tools/test_swipe.js <port>`, `node tools/test_window.js <port>`, `node tools/test_tutor_none.js <port>`, `node tools/test_notes.js <port>`, `node tools/test_family.js <port>`, `node tools/test_dash.js <port>`, `node tools/test_quest.js <port>`, `node tools/test_photo_ask.js <port>` `node tools/test_v31_names.js <port>` `node tools/test_restore.js <port>` `node tools/test_step_days.js <port>` `node tools/test_backfill.js <port>` `node tools/test_howto.js <port>` `node tools/test_confirm_each.js <port>` `node tools/test_grade.js <port>` `node tools/test_timer_photo.js <port>` `node tools/test_breaks.js <port>` `node tools/test_study_bonus.js <port>` `node tools/test_reward.js <port>` and `node tools/test_bins_back.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
+- **Tests**: `node tools/test_smoke.js <port>`, `node tools/test_storage.js <port>`, `node tools/test_urgency.js <port>`, `node tools/test_swap.js <port>`, `node tools/test_interest.js <port>`, `node tools/test_routine_edit.js <port>`, `node tools/test_peek.js <port>`, `node tools/test_swipe.js <port>`, `node tools/test_window.js <port>`, `node tools/test_tutor_none.js <port>`, `node tools/test_notes.js <port>`, `node tools/test_family.js <port>`, `node tools/test_dash.js <port>`, `node tools/test_quest.js <port>`, `node tools/test_photo_ask.js <port>` `node tools/test_v31_names.js <port>` `node tools/test_restore.js <port>` `node tools/test_step_days.js <port>` `node tools/test_backfill.js <port>` `node tools/test_howto.js <port>` `node tools/test_confirm_each.js <port>` `node tools/test_grade.js <port>` `node tools/test_timer_photo.js <port>` `node tools/test_breaks.js <port>` `node tools/test_study_bonus.js <port>` `node tools/test_reward.js <port>` `node tools/test_bankflow.js <port>` and `node tools/test_bins_back.js <port>` with `python3 -m http.server <port>` running in this folder. Sample data: Settings → *Preview with sample data* (in memory only).
 
 ## Data (one private Gist file, `stitch.json`, `{ records }`)
 
@@ -31,7 +31,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `screen` | a weekend screen-time booking: `day`, `start`, `mins`, `status` `asked`/`ok`/`no` |
 | `payout` | cash handed over (Stitch only keeps track; it never moves money) |
 | `pitch` | a job a kid proposes with her price; parents approve, counter (`counterCents`, `counterNote`) or decline; approval creates an Extra `x_<pitch>` |
-| `goal` | `goal_<kid>`: savings goal `title`, `cents`; `done`, `doneAt` once her savings are used for it |
+| `goal` | `goal_<kid>`: savings goal `title`, `cents`, `why`, `plan` (cents a week, v50); `done`, `doneAt` once her savings are used for it |
 | `settings` | singleton `v`: `meritPerDollar` 100 (v48; was 50), `meritPer30` 150, `screenCapMin` 180, `ontime` 5, `kudos` 10, `lockFactor` 1.5, `tRespGreat` 15, `tRespOk` 5, `tEffStrong` 10, `tEffOk` 5, `interestPct` 2, `interestCapDollars` 0 (no cap), `tutorName` (the tutor's name lives only here, in the private Gist, never in the repo) |
 | `profile` | `profile_<person>`: chosen theme, and `house`: her Red Rising Color copied from the Howler Pack |
 | `adjust` | a parent's Bank change: `kind` `merit`/`usd`/`screen`, signed `amt`, `reason` (shown in her ledger) |
@@ -273,6 +273,14 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - A routine paused by hand and picked to rest is made Active on Save, so it returns after the break. A break stays on Routines for 14 days after it ends, so a wrong date can be fixed; older ones stay in the record (their days must not turn into misses).
 - Her Today and Tonight's check say what's resting and until when. Her School card hides while Study time rests, unless a test is coming.
 - **Not quite on signed-off homework** also clears the sign-off, so it needs a new one when she ticks it again.
+
+## v50 (Dec 29, 2026): where the tokens went, statements, a goal planner
+
+- **Where the money is, and where it went** (Chris: “a simple understanding of what is earned and where that money is located… mirror a budgeting app”; option B of three mockups, plus cash, screen time and this week). `bankHero`: tokens to spend, then three places: Savings / Cash to collect / Screen to book. `flowCard`: Earned, Cashed out, Screen time, Put in savings (always shown, even at 0), On hold and Changed by Mom or Dad (only when there are any), **This week** beside **All time**, down to **Left to spend**. A row opens every transaction behind it (`flowSheet`).
+- **The rows must always come to her balance.** `tokenFlow` adds up `bank().lines`, whose swap and adjust lines carry `to` (`usd` / `screen` / `save` / `hold` / `adj`; none = earned). Tokens put back come off the place they came from. A new way to spend tokens needs a `to` and a `FLOW` row. Cash from dollar jobs is a separate line, not tokens.
+- **Your statement** (`statement`): started with / in / out / now for Week, Month or All, then every transaction by day with the balance after it. Requests on hold are listed too, since they're off her balance.
+- **Goal planner** (`editGoal`; Chris: the girls need help defining goals): what, why, cost, tokens a week, with the size (quick win / steady goal / big dream), the date and a first stop as she types. The goal card shows the **next stop** (`GOAL_STOPS`, $300 starts at $5), her why, and this week against her plan. Never show a far-off week count unasked: “396 weeks” only discouraged.
+- Test: `tools/test_bankflow.js`.
 
 ## v49 (Dec 28, 2026): she just did something
 

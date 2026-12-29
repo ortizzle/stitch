@@ -125,6 +125,25 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .act .cl{font-size:13px;font-weight:700}
 .card.tip{display:flex;flex-direction:row;gap:10px;align-items:flex-start;background:#FFF8E6;padding:12px}
 .stmt .si{width:30px;text-align:center;font-size:18px;flex:none}
+.places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.place{background:var(--card);border-radius:14px;padding:10px 12px}
+.place.none .pl-v{color:var(--muted)}
+.pl-l{font-size:13px;font-weight:700;white-space:nowrap}
+.pl-v{font-family:var(--head);font-size:20px;font-weight:700;white-space:nowrap}
+.pl-s{font-size:12.5px;color:var(--muted)}
+.flow{display:flex;flex-direction:column}
+.fl-r{display:grid;grid-template-columns:minmax(0,1fr) 70px 64px;gap:6px;align-items:center;width:100%;min-height:48px;padding:6px 0;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit;text-align:left}
+.fl-r .fl-t{display:flex;flex-direction:column}
+.fl-n{text-align:right;font-family:var(--head);font-size:18px;font-weight:700}
+.fl-n.zero{color:var(--muted);font-weight:500}
+.fl-h{min-height:0;padding-top:0}
+.fl-h .fl-n{font-family:inherit;font-size:12.5px;color:var(--muted)}
+.fl-sum{border-bottom:0;border-top:2px solid var(--ink);margin-top:-1px}
+.fl-sum .fl-n{font-size:24px;color:var(--mine-ink)}
+.st-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
+.st-v{font-family:var(--head);font-size:19px;font-weight:700}
+.stmt .amt.out{color:var(--ink)}
+.nextstop{background:var(--cash-bg);border-radius:12px;padding:10px 12px}
 .goalbar{height:12px;background:#E4E6EE;border-radius:6px;overflow:hidden;display:flex;gap:2px}
 .goalbar i{display:block;height:100%}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;align-items:center}
@@ -305,7 +324,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v49 · she just did something';
+const APP_VERSION = 'v50 · where the tokens went, goal planner';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -779,7 +798,7 @@ function bank(kid) {
   let held = 0, heldSaved = 0;
   all('swap').forEach(s => { if (s.kid !== kid || s.status === 'no' || s.status === 'cancel') return; const w = swapOf(s), pool = { merit: v => merit += v, usd: v => cents += v, screen: v => screen += v, save: v => saved += v };
     const ic = w.to === 'save' ? '🎯' : w.to === 'merit' ? '↩️' : w.from === 'save' ? '🔓' : w.to === 'screen' ? '📺' : '💵';
-    const line = (k, v, label, extra) => lines.push(Object.assign(k === 'screen' ? { ic, at: s.at, label, screen: v } : { ic, at: s.at, label, amt: v, kind: k === 'save' ? 'usd' : k }, extra || {}));
+    const line = (k, v, label, extra) => lines.push(Object.assign({ to: s.status === 'asked' ? 'hold' : w.to === 'merit' ? w.from : w.to }, k === 'screen' ? { ic, at: s.at, label, screen: v } : { ic, at: s.at, label, amt: v, kind: k === 'save' ? 'usd' : k }, extra || {}));
     const goal = s.goal ? ' toward ' + s.goal : '', why = s.for ? ' · ' + s.for : '';
     pool[w.from](-w.give);   // an asked withdrawal holds what she asked with until a parent answers
     if (s.status === 'asked') { if (w.from === 'save') heldSaved += w.give; else held += w.give; line(w.from, -w.give, (w.from === 'save' ? 'Asked to take ' + money(w.give) + ' from savings' : 'Asked for ' + swapAmt(w.to, w.get)) + why, { wait: 'ask' }); return; }
@@ -791,7 +810,7 @@ function bank(kid) {
   let interest = 0;
   all('interest').forEach(r => { if (r.kid !== kid) return; saved += r.cents; interest += r.cents; lines.push({ ic: '🌱', at: r.at, label: 'Interest · ' + r.rate + '% on ' + money(r.base) + ' in savings', amt: r.cents, kind: 'usd' }); });
   all('screen').forEach(b => { if (b.kid !== kid || b.status === 'no') return; screen -= b.mins; });
-  all('adjust').forEach(a => { if (a.kid !== kid) return; if (a.kind === 'usd') cents += a.amt; else if (a.kind === 'screen') screen += a.amt; else merit += a.amt; lines.push({ at: a.at, label: (a.amt < 0 ? 'Taken off' : 'Added') + ' by ' + person(a.by).title + (a.reason ? ' · ' + a.reason : ''), amt: a.kind === 'screen' ? 0 : a.amt, kind: a.kind === 'usd' ? 'usd' : 'merit', screen: a.kind === 'screen' ? a.amt : 0 }); });
+  all('adjust').forEach(a => { if (a.kid !== kid) return; if (a.kind === 'usd') cents += a.amt; else if (a.kind === 'screen') screen += a.amt; else merit += a.amt; lines.push({ to: 'adj', ic: '✏️', at: a.at, label: (a.amt < 0 ? 'Taken off' : 'Added') + ' by ' + person(a.by).title + (a.reason ? ' · ' + a.reason : ''), amt: a.kind === 'screen' ? 0 : a.amt, kind: a.kind === 'usd' ? 'usd' : 'merit', screen: a.kind === 'screen' ? a.amt : 0 }); });
   all('payout').forEach(p => { if (p.kid !== kid) return; cents -= p.cents; lines.push({ ic: '💵', at: p.at, label: 'Paid out by ' + person(p.by).title + ' · ' + (p.method || 'cash'), amt: -p.cents, kind: 'usd' }); });
   lines.sort((a, b) => (b.at || 0) - (a.at || 0));
   return { merit, cents, screen, saved, interest, lines, held, heldSaved };
@@ -1521,6 +1540,7 @@ KID_VIEWS.bank = function (app) {   // direction B (Chris, Dec 18, 2026: "the ba
   col.appendChild(bankHero(kid));
   col.appendChild(bankActions(kid));
   if (CTX.wd) col.appendChild(withdrawCard(kid));
+  col.appendChild(flowCard(kid));
   col.appendChild(goalCard(kid));
   if (st.interestPct > 0 && (b.saved > 0 || get_goal(kid))) col.appendChild(h('div', { class: 'card tip' }, h('div', { 'aria-hidden': 'true', style: 'font-size:22px;line-height:1', text: '💡' }),
     h('div', { class: 'small' }, h('b', { text: 'What’s interest? ' }), 'The bank pays you a little extra every Sunday for each dollar you leave in savings. Leave it longer and it grows faster.')));
@@ -1550,35 +1570,18 @@ function bankActions(kid) {   // four round buttons: what she can do with her Me
     CTX.wd = { to: a.id, n: 1 }; render(); setTimeout(() => { const el = document.getElementById('withdraw'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 30);
   } }, h('span', { class: 'ci', style: 'background:' + a.bg, 'aria-hidden': 'true', text: a.ic }), h('span', { class: 'cl', text: a.label }))));
 }
-function whenLine(t) {   // "Today 5:02 PM", "Yesterday 7:10 AM", "Sunday", "Dec 3"
-  const d = AZ.dateKey(t), today = AZ.today();
-  if (d === today) return 'Today ' + AZ.clock(t);
-  if (d === AZ.addDays(today, -1)) return 'Yesterday ' + AZ.clock(t);
-  return d >= AZ.addDays(today, -6) ? AZ.dayName(d) : AZ.pretty(d);
-}
-function statement(kid, b) {   // her bank statement (Chris, Dec 18, 2026): a summary for the week, month or ever, then the last 5 lines, See more
-  const per = CTX.stmtPer || 'week', today = AZ.today(), from = per === 'week' ? AZ.weekKey(today) : per === 'month' ? today.slice(0, 8) + '01' : '2000-01-01';
-  const inR = t => t && AZ.dateKey(t) >= from, lines = b.lines.filter(x => x.at && x.wait !== 'ask' && inR(x.at)), more = CTX.stmtAll;
-  const e = earnedOn(kid, from, today), sw = all('swap').filter(x => x.kid === kid && x.status === 'ok' && inR(x.at)).map(swapOf);
-  const savedC = sw.filter(w => w.to === 'save').reduce((a, w) => a + w.get, 0), scr = sw.filter(w => w.to === 'screen' && w.from === 'merit'), cash = sw.filter(w => w.to === 'usd' && w.from === 'merit');
-  const intC = all('interest').filter(x => x.kid === kid && inR(x.at)).reduce((a, x) => a + x.cents, 0), when = per === 'week' ? 'this week' : per === 'month' ? 'this month' : 'so far';
-  const parts = [h('b', { text: 'You’ve earned ' + e.merit.toLocaleString() + ' tokens' + (e.cents ? ' and ' + money(e.cents) : '') + ' ' + when + '.' })];
-  if (savedC) parts.push(' You put ' + money(savedC) + ' into savings, which earns ' + settings().interestPct + '% every Sunday' + (intC ? ' (' + money(intC) + ' so far)' : '') + '.');
-  if (scr.length) parts.push(' You used ' + scr.reduce((a, w) => a + w.give, 0) + ' tokens for ' + mins(scr.reduce((a, w) => a + w.get, 0)) + ' of shows.');
-  if (cash.length) parts.push(' You turned ' + cash.reduce((a, w) => a + w.give, 0) + ' tokens into ' + money(cash.reduce((a, w) => a + w.get, 0)) + ' cash.');
-  const wrap = h('div', { class: 'stack', style: 'gap:8px' }, h('div', { class: 'between', style: 'gap:8px' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'What you’ve earned so far' }),
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['week', 'Week'], ['month', 'Month'], ['all', 'Ever']].map(([id, l]) => h('button', { class: per === id ? 'on' : '', 'aria-pressed': per === id ? 'true' : 'false', onclick: () => { CTX.stmtPer = id; CTX.stmtAll = false; render(); } }, l)))),
-    h('div', { class: 'card small', style: 'line-height:1.5' }, ...parts));
-  const show = more ? lines.slice(0, 60) : lines.slice(0, 5), l = h('div', { class: 'list stmt' });
-  show.forEach(x => {
-    const neg = (x.screen || x.amt) < 0, usd = x.kind === 'usd' && !x.screen;
-    l.appendChild(h('div', { class: 'item' }, h('span', { class: 'si', 'aria-hidden': 'true', text: x.ic || '⭐' }),
-      h('span', { class: 't' }, h('b', { text: x.label }), h('span', { style: x.wait ? 'color:#8A5A00' : '', text: x.wait ? 'Waiting for tonight’s check' : whenLine(x.at) })),
-      h('span', { class: 'amt' + (usd ? ' cash' : '') + (neg ? ' dim' : ''), text: x.screen ? (x.screen < 0 ? '−' : '+') + mins(Math.abs(x.screen)) : (neg ? '−' : '+') + (usd ? money(Math.abs(x.amt)) : Math.abs(x.amt)) })));
-  });
-  if (!lines.length) l.appendChild(h('div', { class: 'item muted', text: per === 'all' ? 'Nothing yet. Finish a task and it shows up here.' : 'Nothing ' + when + ' yet.' }));
-  wrap.appendChild(l);
-  if (lines.length > 5) wrap.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => { CTX.stmtAll = !more; render(); } }, more ? 'Show less' : 'See more (' + (lines.length - 5) + ')'));
+function statement(kid, b) {   // her bank statement (Chris, Dec 29, 2026: "like an adult they should get transaction statements clearly"): started with, in, out, now; then every line by day with the balance after it
+  const per = CTX.stmtPer || 'week', today = AZ.today(), from = per === 'week' ? AZ.weekKey(today) : per === 'month' ? today.slice(0, 8) + '01' : '';
+  const inR = x => !from || (x.at && AZ.dateKey(x.at) >= from), lines = b.lines.filter(x => inR(x) && (x.amt || x.screen)), more = CTX.stmtAll, N = 8;
+  const left = new Map(); let run = 0; tokenLines(b).slice().reverse().forEach(x => { run += x.amt; left.set(x, run); });
+  const tl = tokenLines(b).filter(inR), inn = tl.reduce((a, x) => a + Math.max(0, x.amt), 0), out = tl.reduce((a, x) => a + Math.min(0, x.amt), 0);
+  const cell = (l, v, c) => h('div', null, h('div', { class: 'small muted', text: l }), h('div', { class: 'st-v', style: c ? 'color:' + c : '', text: v }));
+  const wrap = h('div', { class: 'stack', id: 'statement', style: 'gap:8px' }, h('div', { class: 'between', style: 'gap:8px' }, h('div', { class: 'eyebrow', style: 'padding:0', text: 'Your statement' }),
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['week', 'Week'], ['month', 'Month'], ['all', 'All']].map(([id, l]) => h('button', { class: per === id ? 'on' : '', style: 'min-height:44px', 'aria-pressed': per === id ? 'true' : 'false', onclick: () => { CTX.stmtPer = id; CTX.stmtAll = false; render(); } }, l)))),
+    h('div', { class: 'card st-sum' }, cell(per === 'week' ? 'On Monday' : per === 'month' ? 'On the 1st' : 'Start', (b.merit - inn - out).toLocaleString()), cell('In', signed(inn) || '0', 'var(--good)'), cell('Out', signed(out) || '0'), cell('Now', b.merit.toLocaleString(), 'var(--mine-ink)')));
+  dayGroups(more ? lines.slice(0, 300) : lines.slice(0, N), left).forEach(x => wrap.appendChild(x));
+  if (!lines.length) wrap.appendChild(h('div', { class: 'card muted', text: per === 'all' ? 'Nothing yet. Finish a task and it shows up here.' : 'Nothing this ' + per + ' yet.' }));
+  if (lines.length > N) wrap.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => { CTX.stmtAll = !more; render(); } }, more ? 'Show less' : 'See all ' + lines.length));
   return wrap;
 }
 // The Bank (Chris, Dec 17, 2026: "make it function more like a bank. Merits are the credits she earns that can be transferred to cash or screen time.
@@ -1625,18 +1628,53 @@ function cashToSavings(kid, cents) { const b = bank(kid), g = get_goal(kid); if 
 function askFromSavings(kid, cents, why) { const b = bank(kid); if (cents < 1 || cents > b.saved) return;
   put({ id: rid('swap'), type: 'swap', kid, from: 'save', to: 'usd', give: cents, get: cents, status: 'asked', for: why, at: Date.now(), date: AZ.today() }); render();
   toast('Asked Mom or Dad. Your savings stay locked until they answer.'); }
-function earnedTotals(kid) {   // Merit she has earned (not swapped), all time and this week
-  const wk = AZ.weekKey(AZ.today()); let all_ = 0, week = 0;
-  bank(kid).lines.forEach(l => { if (l.kind !== 'merit' || !(l.amt > 0) || /^Put back|^Added/.test(l.label) || l.wait === 'ask') return;   /* unchecked tasks count: they're already in her Merit */ all_ += l.amt; if (l.at && AZ.weekKey(AZ.dateKey(l.at)) === wk) week += l.amt; });
-  return { all: all_, week };
+// Where her tokens are and where they went (Chris, Dec 29, 2026: "a simple understanding of what is earned and where that money is located… mirror a budgeting app").
+// Everything here is added up from bank().lines, the same lines her statement lists, so the rows always come to her balance.
+const FLOW = [['earn', '⭐', 'Earned'], ['usd', '💵', 'Cashed out'], ['screen', '📺', 'Screen time'], ['save', '🔒', 'Put in savings'], ['hold', '⏳', 'On hold'], ['adj', '✏️', 'Changed by Mom or Dad']];
+function tokenLines(b) { return b.lines.filter(l => l.kind === 'merit' && !l.screen && l.amt); }
+function tokenFlow(b, from) {   // tokens in and out by place, from a date on (or ever). Tokens put back come off the place they came from
+  const f = { earn: 0, usd: 0, screen: 0, save: 0, hold: 0, adj: 0, net: 0 };
+  tokenLines(b).forEach(l => { if (from && !(l.at && AZ.dateKey(l.at) >= from)) return; f[l.to || 'earn'] += l.amt; f.net += l.amt; }); return f;
 }
-function bankHero(kid) {   // her balance on a card in her Color (direction B)
-  const b = bank(kid), e = earnedTotals(kid), t = earnedOn(kid, AZ.today());
-  return h('div', { class: 'bankhero', style: 'background:' + kidColor(kid) },
+function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString(); }
+function bankHero(kid) {   // her balance on a card in her Color (direction B), then the other places her money is
+  const b = bank(kid), t = earnedOn(kid, AZ.today()), cash = Math.max(0, b.cents), scr = Math.max(0, b.screen);
+  const place = (ic, l, v, sub, on) => h('div', { class: 'place' + (on ? '' : ' none') }, h('div', { class: 'pl-l', text: ic + ' ' + l }), h('div', { class: 'pl-v', text: v }), h('div', { class: 'pl-s', text: sub }));
+  return h('div', { class: 'stack', style: 'gap:10px' }, h('div', { class: 'bankhero', style: 'background:' + kidColor(kid) },
     h('div', { class: 'between' }, h('div', { class: 'bh-k', text: person(kid).name.toUpperCase() + '’S BANK' }), h('div', { class: 'bh-pill', text: '+' + t.merit + ' today' })),
-    h('div', { class: 'bh-v' }, String(b.merit), h('span', { text: ' tokens' })),
-    h('div', { class: 'bh-s', text: b.merit > 0 ? 'That could be ' + couldBe(b.merit).replace(' or ', ', or ') : 'Finish a task to start earning.' }),
-    h('div', { class: 'bh-s', style: 'opacity:.85', text: '+' + e.week + ' this week · ' + e.all.toLocaleString() + ' earned in all' + (b.saved > 0 ? ' · 🔒 ' + money(b.saved) + ' saved' : '') + (b.held ? ' · ' + b.held + ' on hold' : '') }));
+    h('div', { class: 'bh-v' }, b.merit.toLocaleString(), h('span', { text: ' tokens to spend' })),
+    h('div', { class: 'bh-s', text: b.merit > 0 ? 'That could be ' + couldBe(b.merit).replace(' or ', ', or ') : 'Finish a task to start earning.' })),
+    h('div', { class: 'places' }, place('🔒', 'Savings', money(b.saved), 'locked in', b.saved > 0), place('💵', 'Cash', money(cash), 'to collect', cash > 0), place('📺', 'Screen', mins(scr), 'to book', scr > 0)));
+}
+function flowCard(kid) {   // earned, minus where it went, equals what's left (direction B), this week beside all time
+  const b = bank(kid), wk = tokenFlow(b, AZ.weekKey(AZ.today())), ever = tokenFlow(b);
+  const got = k => b.lines.length ? all('swap').filter(x => x.kid === kid && x.status !== 'asked' && x.status !== 'no' && x.status !== 'cancel').map(swapOf).reduce((a, w) => a + (w.from === 'merit' && w.to === k ? w.get : w.to === 'merit' && w.from === k ? -w.give : 0), 0) : 0;
+  const cash = got('usd'), scr = got('screen'), jobs = tokenlessCash(b);
+  const sub = { usd: cash > 0 ? 'for ' + money(cash) : 'none yet', screen: scr > 0 ? 'for ' + mins(scr) : 'none yet', save: b.saved > 0 ? money(b.saved) + ' in there now' : 'none yet', hold: 'waiting for an answer' };
+  const num = n => h('span', { class: 'fl-n' + (n ? '' : ' zero'), text: n ? signed(n).replace(/^\+/, '') : '0' });
+  const card = h('div', { class: 'card flow', id: 'flow' }, h('div', { class: 'fl-r fl-h' }, h('b', { text: 'Where your tokens went' }), h('span', { class: 'fl-n', text: 'This week' }), h('span', { class: 'fl-n', text: 'All time' })));
+  FLOW.forEach(([k, ic, l]) => { if ((k === 'hold' || k === 'adj') && !ever[k] && !wk[k]) return;
+    card.appendChild(h('button', { class: 'fl-r', 'data-flow': k, onclick: () => flowSheet(kid, k, l) }, h('span', { class: 'fl-t' }, h('b', { text: ic + ' ' + l + ' ›' }), sub[k] ? h('span', { class: 'small muted', text: sub[k] }) : null), num(wk[k]), num(ever[k]))); });
+  card.appendChild(h('div', { class: 'fl-r fl-sum' }, h('b', { text: 'Left to spend' }), h('span', { class: 'fl-n' }), h('span', { class: 'fl-n', text: b.merit.toLocaleString() })));
+  if (jobs) card.appendChild(h('div', { class: 'small muted', style: 'padding-top:4px', text: '💵 You also earned ' + money(jobs) + ' in cash from jobs.' }));
+  return card;
+}
+function tokenlessCash(b) { return b.lines.filter(l => l.kind === 'usd' && !l.to && l.ic !== '🌱' && l.amt > 0).reduce((a, l) => a + l.amt, 0); }   // side quests that paid dollars
+function flowSheet(kid, k, title) {   // every transaction behind one row
+  const L = tokenLines(bank(kid)).filter(l => (l.to || 'earn') === k), sum = L.reduce((a, l) => a + l.amt, 0);
+  sheet(title, b => { b.appendChild(h('div', { class: 'between' }, h('span', { class: 'muted', text: plural(L.length, 'transaction') }), h('b', { text: signed(sum) + ' tokens' })));
+    if (!L.length) b.appendChild(h('div', { class: 'muted', text: 'Nothing here yet.' })); else dayGroups(L.slice(0, 200)).forEach(x => b.appendChild(x)); });
+}
+function stmtRow(x, left) {   // one transaction: what, when, how much, and the balance after it
+  const neg = (x.screen || x.amt) < 0, usd = x.kind === 'usd' && !x.screen;
+  return h('div', { class: 'item' }, h('span', { class: 'si', 'aria-hidden': 'true', text: x.ic || '⭐' }),
+    h('span', { class: 't' }, h('b', { text: x.label }), h('span', { style: x.wait ? 'color:#8A5A00' : '', text: (x.at ? AZ.clock(x.at) : '') + (x.wait === 'ask' ? ' · on hold for Mom or Dad' : x.wait ? ' · waiting for tonight’s check' : '') })),
+    h('span', { style: 'text-align:right;flex:none' }, h('span', { class: 'amt' + (usd ? ' cash' : '') + (neg ? ' out' : ''), style: 'display:block', text: x.screen ? (x.screen < 0 ? '−' : '+') + mins(Math.abs(x.screen)) : (neg ? '−' : '+') + (usd ? money(Math.abs(x.amt)) : Math.abs(x.amt).toLocaleString()) }), left != null ? h('span', { class: 'small muted', style: 'display:block;white-space:nowrap', text: left.toLocaleString() + ' left' }) : null));
+}
+function dayGroups(lines, left) {   // transactions under the day they happened
+  const out = []; let day = null, l = null, today = AZ.today();
+  lines.forEach(x => { const d = x.at ? AZ.dateKey(x.at) : ''; if (d !== day) { day = d; out.push(h('div', { class: 'eyebrow', text: !d ? 'Earlier' : d === today ? 'Today' : d === AZ.addDays(today, -1) ? 'Yesterday' : AZ.pretty(d) })); l = h('div', { class: 'list stmt' }); out.push(l); } l.appendChild(stmtRow(x, left ? left.get(x) : null)); });
+  return out;
 }
 function stepper(main, sub, n, max, onStep) {
   return h('div', { class: 'between', style: 'gap:10px' },
@@ -1941,16 +1979,17 @@ function goalCard(kid) {
   const last = get('goal_' + kid), won = last && last.done && Date.now() - last.doneAt < 14 * 864e5;
   if (!g) return h('div', { class: 'card stack', style: 'border:1.5px dashed var(--cash);gap:6px' },
     won ? h('div', { style: 'font-weight:700;color:var(--cash)', text: '🎉 You saved up for ' + last.title + '. That took patience.' }) : null,
-    h('b', { text: won ? '🎯 What’s next?' : '🎯 Saving for something big?' }), h('div', { class: 'small muted', text: 'Name it and the price. Lock tokens or cash into savings and watch it fill up.' }),
+    h('b', { text: won ? '🎯 What’s next?' : '🎯 Saving for something big?' }), h('div', { class: 'small muted', text: 'Not sure what to pick? Answer a few questions and see how long it takes.' }),
     b.saved > 0 ? h('div', { class: 'small', style: 'color:var(--cash);font-weight:600', text: '🔒 ' + money(b.saved) + ' already in savings' }) : null,
-    h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => editGoal(kid) }, 'Set a goal'));
+    h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => editGoal(kid) }, 'Help me set a goal'));
   const have = goalCents(kid), pct = Math.min(100, Math.floor(have / g.cents * 100)), need = Math.max(0, g.cents - have), wks = need ? goalPace(kid, need) : 0;
   const card = h('div', { class: 'card stack', id: 'goal', style: 'gap:8px' },
     h('div', { class: 'between' }, h('button', { class: 'btn link', style: 'padding:0;font-size:16px;color:inherit', onclick: () => editGoal(kid) }, h('b', { text: '🎯 ' + g.title })), h('span', { style: 'white-space:nowrap;color:var(--cash);font-weight:700;font-size:14px', text: money(have) + ' / ' + money(g.cents) })),
     goalBar(kid, g, have),
     h('div', { class: 'between small muted' }, ...GOAL_STEPS.map(p => h('span', { style: pct >= p ? 'color:var(--cash);font-weight:700' : '', text: (pct >= p ? '★ ' : '') + p + '%' }))),
     h('div', { style: 'font-weight:600', text: goalPraise(pct, g.title) }),
-    h('div', { class: 'small muted', text: pct >= 100 ? 'Ask Mom or Dad to use your savings for it.' : money(need) + ' to go (' + Math.ceil(need * settings().meritPerDollar / 100) + ' tokens)' + (wks ? ' · about ' + plural(wks, 'week') + ' at the pace you’ve been saving' : '') }));
+    g.why ? h('div', { class: 'small', text: '💭 “' + g.why + '”' }) : null,
+    ...(pct >= 100 ? [h('div', { class: 'small muted', text: 'Ask Mom or Dad to use your savings for it.' })] : goalNext(kid, g, have, wks)));
   if (settings().interestPct > 0 && CTX.grow) {   // the details fold away (direction B: the card stays short)
     const ni = nextInterest(kid);
     card.appendChild(h('div', { style: 'background:var(--cash-bg);border-radius:12px;padding:10px 12px' }, h('b', { style: 'color:var(--cash);font-size:15px', text: '🌱 Your savings grow ' + settings().interestPct + '% every Sunday' }),
@@ -1970,6 +2009,22 @@ h('div', { class: 'small', text: b.saved > 0 ? (ni.day === 'tonight' ? 'Tonight'
   }) }, 'Need some early?'));
   return card;
 }
+const GOAL_STOPS = [5, 10, 20, 35, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000];
+function nextStop(have, target) { const c = GOAL_STOPS.map(d => d * 100).find(c => c > have); return c && c < target ? c : target; }   // a small win on the way: $300 reads as $5 first
+function toTokens(cents) { return Math.ceil(cents * settings().meritPerDollar / 100); }
+function goalNext(kid, g, have, wks) {   // the next small step, then her plan (Chris, Dec 29, 2026: the girls need help defining goals; "396 weeks" only discouraged)
+  const stop = nextStop(have, g.cents), need = stop - have, out = [h('div', { class: 'nextstop' }, h('b', { text: stop < g.cents ? '🚩 Next stop: ' + money(stop) : '🏁 Last stop: ' + money(stop) }), h('div', { class: 'small', text: money(need) + ' more (' + toTokens(need).toLocaleString() + ' tokens)' }))];
+  if (g.plan) { const wk = savedSince(kid, AZ.weekKey(AZ.today())), t = goalWeeks(kid, g.cents, g.plan);
+    out.push(h('div', { class: 'small', text: (wk >= g.plan ? '✓ ' : '') + 'My plan: save ' + toTokens(g.plan).toLocaleString() + ' tokens a week. This week: ' + toTokens(wk).toLocaleString() + '.' + (t ? ' You’d get there ' + aroundWhen(t) + '.' : '') })); }
+  else if (wks && wks <= 52) out.push(h('div', { class: 'small muted', text: 'About ' + plural(wks, 'week') + ' at the pace you’ve been saving' }));
+  out.push(h('button', { class: 'btn link', style: 'align-self:flex-start;min-height:44px;padding:0', onclick: () => editGoal(kid) }, g.plan ? '✏️ Change my goal or plan' : '🧭 Help me plan this goal ›'));
+  return out;
+}
+function savedSince(kid, date) { return all('swap').reduce((a, x) => a + (x.kid === kid && x.to === 'save' && x.status === 'ok' && x.date >= date ? x.get : 0), 0); }
+function goalWeeks(kid, target, per) {   // weeks to reach it saving `per` cents a week, Sunday interest included; null past 10 years
+  let bal = Math.max(0, bank(kid).saved), n = 0; while (bal < target && n < 520) { bal += per; bal += interestFor(bal); n++; } return bal >= target ? n : null;
+}
+function aroundWhen(weeks) { const [y, m, d] = AZ.addDays(AZ.today(), weeks * 7).split('-').map(Number), far = weeks > 8; return 'around ' + new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', far ? { month: 'long', year: 'numeric', timeZone: 'UTC' } : { month: 'long', day: 'numeric', timeZone: 'UTC' }); }
 function goalMilestone(kid) {   // a one-time cheer on Today when she passes 25 / 50 / 75 / 100%
   const g = get_goal(kid); if (!g) return null;
   const pct = Math.floor(goalCents(kid) / g.cents * 100), hit = GOAL_STEPS.filter(p => pct >= p).pop(); if (!hit) return null;
@@ -1996,13 +2051,30 @@ function bookScreen(kid, have) {
     draw();
   });
 }
-function editGoal(kid) {
-  const g = get_goal(kid) || {};
-  sheet('Savings goal', (b, close) => {
-    const t = h('input', { class: 'f', value: g.title || '', placeholder: 'Wireless earbuds' }), c = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: g.cents ? g.cents / 100 : '', placeholder: '45' });
-    b.append(h('label', { class: 'f' }, 'What are you saving for?', t), h('label', { class: 'f' }, 'How much? ($)', c));
-    b.appendChild(h('button', { class: 'btn big', onclick: () => { const cents = Math.round(parseFloat(c.value) * 100); if (!t.value.trim() || !cents) { toast('Name and amount first'); return; } put({ id: 'goal_' + kid, type: 'goal', kid, title: t.value.trim(), cents, done: false }); close(); render(); } }, 'Save'));
-    if (g.title) b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { del('goal_' + kid); close(); render(); } }, 'Remove goal'));
+const GOAL_KINDS = [['🎁', 'To have', 'Wireless earbuds'], ['🎟️', 'To do', 'Movies with a friend'], ['💝', 'A gift', 'A birthday present for Mom'], ['🤝', 'To give', 'Toys for the animal shelter']];
+function editGoal(kid) {   // a goal in four questions: what, why, how much, and how much a week; it shows when she'd get there as she types (Chris, Dec 29, 2026)
+  const g = get_goal(kid) || {}, unit = settings().meritPerDollar, pace = weeklyMeritPace(kid);
+  let per = g.plan ? Math.max(1, Math.round(g.plan / 100)) : Math.max(1, Math.round(interestSooner(kid, { cents: 0 }).per / 100));
+  sheet(g.title ? 'My savings goal' : 'Let’s set a goal', (b, close) => {
+    const t = h('input', { class: 'f', value: g.title || '', placeholder: 'Wireless earbuds' }), why = h('input', { class: 'f', value: g.why || '', placeholder: 'I’d use it every day' }), c = h('input', { class: 'f', type: 'number', inputmode: 'decimal', value: g.cents ? g.cents / 100 : '', placeholder: '45' });
+    const kinds = h('div', { class: 'chips' }), weekly = h('div'), out = h('div', { 'aria-live': 'polite', id: 'goalplan' });
+    const cents = () => Math.round((parseFloat(c.value) || 0) * 100);
+    const show = () => { clear(out); const cost = cents(), have = goalCents(kid); if (!(cost > 0)) { out.appendChild(h('div', { class: 'small muted', text: 'Add the price to see how long it takes.' })); return; }
+      if (have >= cost) { out.appendChild(h('div', { class: 'nextstop' }, h('b', { text: '🎉 You already have enough saved' }))); return; }
+      const n = goalWeeks(kid, cost, per * 100), stop = nextStop(have, cost), sn = goalWeeks(kid, stop, per * 100);
+      const size = n && n <= 4 ? '⚡ A quick win' : n && n <= 16 ? '🌱 A steady goal' : '🏔️ A big dream';
+      out.appendChild(h('div', { class: 'nextstop' }, h('b', { text: size + ' · ' + (n ? plural(n, 'week') : 'more than 10 years') }),
+        h('div', { class: 'small', text: n ? 'You’d get there ' + aroundWhen(n) + '.' : 'Saving more each week, or a smaller goal, gets you there.' }),
+        stop < cost && sn ? h('div', { class: 'small', text: '🚩 First stop: ' + money(stop) + ', in ' + plural(sn, 'week') + '.' }) : null,
+        !n || n > 26 ? h('div', { class: 'small', text: 'Big dreams are great. You could also pick something closer first, and save for this one next.' }) : null)); };
+    const drawPer = () => { clear(weekly).append(stepper((per * unit).toLocaleString() + ' tokens', money(per * 100) + ' a week', per, 50, d => { per = Math.max(1, Math.min(50, per + d)); drawPer(); show(); }),
+      h('div', { class: 'small muted', style: 'padding-top:6px', text: pace > 0 ? 'You’ve been earning about ' + pace.toLocaleString() + ' a week.' + (per * unit > pace ? ' This plan needs more than that. A pitch or side quest could help.' : '') : 'Pick what feels easy to keep up.' })); };
+    GOAL_KINDS.forEach(([ic, l, ex]) => { const x = h('button', { class: 'chip', style: 'min-height:44px', 'aria-pressed': 'false', onclick: () => { [...kinds.children].forEach(k => { k.classList.toggle('on', k === x); k.setAttribute('aria-pressed', String(k === x)); }); t.placeholder = ex; } }, ic + ' ' + l); kinds.appendChild(x); });
+    c.addEventListener('input', show); drawPer(); show();
+    if (!g.title) b.append(h('div', { class: 'eyebrow', style: 'padding:0', text: 'What kind of thing?' }), kinds);
+    b.append(h('label', { class: 'f' }, '1. What do you want?', t), h('label', { class: 'f' }, '2. Why do you want it?', why), h('label', { class: 'f' }, '3. What does it cost? ($, with tax)', c), h('div', { style: 'font-weight:600;font-size:14px', text: '4. How much could you save each week?' }), weekly, out);
+    b.appendChild(h('button', { class: 'btn big', onclick: () => { if (!t.value.trim() || !(cents() > 0)) { toast('Name and amount first'); return; } put({ id: 'goal_' + kid, type: 'goal', kid, title: t.value.trim(), cents: cents(), why: why.value.trim() || null, plan: per * 100, done: false }); close(); render(); } }, 'Save my goal'));
+    if (g.title) b.appendChild(h('button', { class: 'btn ghost big', onclick: () => { close(); confirmSheet('Remove this goal?', 'Your ' + money(goalCents(kid)) + ' stays safe in savings.', 'Remove goal', () => { del('goal_' + kid); render(); }); } }, 'Remove goal'));
   });
 }
 // Pitching a job, in tokens (Chris, Dec 18, 2026: "it should show merits, since that is the universal translation… the suggestion to be +20… they tend to want to negotiate up for the smallest jobs")

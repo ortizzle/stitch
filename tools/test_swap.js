@@ -17,7 +17,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const B = () => p.evaluate(() => { const x = bank('river'); return [x.merit, x.cents, x.screen, x.held]; });
   ok(JSON.stringify(await B()) === '[450,100,0,0]', 'an older swap still counts: ' + JSON.stringify(await B()));
   const txt = () => p.evaluate(() => document.body.innerText);
-  ok(/RIVER’S BANK/.test(await txt()) && /500 earned in all/.test(await txt()), 'the bank shows her balance and what she has earned');
+  ok(/RIVER’S BANK/.test(await txt()) && /500/.test(await p.locator('[data-flow=earn]').innerText()), 'the bank shows her balance and what she has earned');
   ok(/That could be \$9, or 1 h 30 screen time/.test(await txt()), 'it shows what her Merit could be');
   ok(await p.evaluate(() => [...document.querySelectorAll('.acts .act')].map(b => b.textContent).join() === '🎯Save,💵Cash,📺Screen,🧮Plan'), 'four round buttons: Save, Cash, Screen, Plan (v28)');
   // choose screen time, how much
