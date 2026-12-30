@@ -324,7 +324,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v50 · where the tokens went, goal planner';
+const APP_VERSION = 'v51 · happy thoughts reach every phone';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -619,6 +619,17 @@ function migrateV48() {   // 100 tokens = $1 for everyone (Chris, Dec 23, 2026: 
   const cur = get('settings'); if (cur && cur.v && cur.v.meritPerDollar && cur.v.meritPerDollar !== 100) put(Object.assign({}, cur, { v: Object.assign({}, cur.v, { meritPerDollar: 100 }) }));
   put({ id: 'seeded_v48', type: 'flag', at: Date.now() });
 }
+function migrateV51() {   // Chris, Dec 29, 2026: "school should be paused until January 4th". Once, after a good pull; a date a parent changes later stays
+  if (!get('seeded') || get('seeded_v51')) return;
+  const today = AZ.today(), back = '2027-01-04', school = ['task_homework', 'task_study', 'task_wk_study'].filter(id => get(id));
+  if (today < back) {
+    const list = breaks(), i = list.findIndex(b => b.from <= back && b.back >= '2026-12-19'), cur = i < 0 ? { id: 'br_winter26', name: 'Winter break', from: '2026-12-23' } : list[i];
+    const b = Object.assign({}, cur, { back, kids: KIDS.map(k => k.id), rest: [...new Set((cur.rest || []).concat(school))] });
+    put({ id: 'school_breaks', type: 'breaks', list: i < 0 ? list.concat(b) : list.map((x, n) => n === i ? b : x), by: 'chris' });
+    school.forEach(id => { if (get(id).active === false) patch(id, { active: true }); });   // paused by hand: the break rests it now, so it comes back by itself
+  }
+  put({ id: 'seeded_v51', type: 'flag', at: Date.now() });
+}
 function migrateV38() {   // pitch deals made before v38 were filed under Side quests
   if (!get('seeded') || get('seeded_v38')) return;
   all('inst').forEach(r => { if (r.pitch && r.cat === 'quest') put(Object.assign({}, r, { cat: 'pitch' })); });
@@ -867,6 +878,50 @@ async function packRecords() {
   for (const k in lr) if (!recs[k] || (lr[k].updatedAt || 0) > (recs[k].updatedAt || 0)) recs[k] = lr[k];
   return { records: recs };
 }
+// The Wonder Jar's family Gist, read only, on every phone (Chris, Dec 29, 2026: "I'm not seeing Sedona's updates for the wonder jar app still").
+// Her own phone used to be the only one that could tick a happy thought, and only if she reopened Stitch within a day. Now a parent's phone can too.
+// Only dates are kept here, never a word of what she wrote.
+let JAR = { has: false, sync: false, err: '', at: 0, days: {}, own: {} }, JAR_REMOTE = null;
+async function readJar() {
+  const ls = readJSON('wonderjar_data'), idb = await readIDB('wonderjar_db'), id = readJSON('wonderjar_gist_id') || await readIDB('wonderjar_db', 'gist_id'), tok = readJSON('wonderjar_gist_token') || await readIDB('wonderjar_db', 'gist_token');
+  const sync = typeof id === 'string' && !!id && typeof tok === 'string' && !!tok; let err = JAR.err, at = JAR.at;
+  if (sync && Date.now() - at > 60000 && navigator.onLine !== false) {
+    at = Date.now();
+    try {
+      const res = await fetch('https://api.github.com/gists/' + id, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP_' + res.status);
+      const g = await res.json(), f = g.files && g.files['wonder-jar-data.json'], txt = f ? (f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content) : '{}';
+      JAR_REMOTE = jarDates([JSON.parse(txt || '{}')]); err = '';
+    } catch (e) { err = String(e.message || e); }   // offline or refused: this phone's own copy still counts
+  }
+  const own = jarDates([idb, ls]), all_ = {};
+  [JAR_REMOTE || {}, own].forEach(src => { for (const rid_ in src) if (!all_[rid_] || src[rid_].u > all_[rid_].u) all_[rid_] = src[rid_]; });
+  JAR = { has: !!(ls || idb || JAR_REMOTE), sync, err, at, days: jarDays(all_), own: jarDays(own) };
+}
+function jarDates(stores) {   // { entry id: { kid, date, u (updated), del } }, the newest copy of each
+  const out = {};
+  stores.forEach(d => { const recs = (d && d.records) || {}; for (const id in recs) { const r = recs[id]; if (r && r.type === 'entry' && r.kidId && r.date && (!out[id] || (r.updatedAt || 0) > out[id].u)) out[id] = { kid: r.kidId, date: r.date, u: r.updatedAt || 1, del: !!r.deleted }; } });
+  return out;
+}
+function jarDays(entries) { const o = {}; Object.values(entries).forEach(e => { if (!e.del) (o[e.kid] = o[e.kid] || {})[e.date] = e.u; }); return o; }
+const JAR_BACK = 7;   // days a thought can still be credited
+function applyJar(kid) {   // ticks "Wonder Jar happy thought" for each day with one. The id is the same on every phone, so it can't pay twice. A parent's word stands
+  if (PREVIEW || PEEK || !JAR.has) return; const days = JAR.days[kid] || {}, today = AZ.today();
+  for (let i = 0; i < JAR_BACK; i++) { const date = AZ.addDays(today, -i), u = days[date]; if (!u) continue;
+    listFor(kid, date).forEach(r => { if (r.auto !== 'jar' || r.date !== date || isDone(r) || excused(r) || r.redone || (missed(r) && isParent(r.missedBy))) return;
+      patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: AZ.dateKey(u) === date ? u : Math.min(Date.now(), AZ.at(date, '23:59')), earned: r.merit, auto_done: true })); }); }
+}
+async function parentJar() { if (PREVIEW || PEEK || !isParent(realMe())) return; await readJar(); KIDS.forEach(k => applyJar(k.id)); }   // a parent's phone, after a good pull
+function lastDay(o) { return Object.keys(o || {}).sort().pop() || ''; }
+function jarLine(kid) {   // under her phone line on Tonight: is her Wonder Jar getting through?
+  const t = tasks().find(x => x.auto === 'jar' && x.kids.includes(kid)); if (!t) return null;
+  const nm = person(kid).name, p = get('phone_' + kid) || {}, seen = JAR.has ? lastDay(JAR.days[kid]) : '', hers = p.jar || '', day = d => d === AZ.today() ? 'today' : d === AZ.addDays(AZ.today(), -1) ? 'yesterday' : AZ.pretty(d);
+  const last = seen > hers ? seen : hers; let warn = '';
+  if (p.jarSync === false) warn = p.jar == null ? 'There’s no Wonder Jar in the browser Stitch uses on her phone. Open it from her Stitch.' : 'Her Wonder Jar isn’t in family sync. Open its settings on her phone and check.';
+  else if (JAR.sync && JAR.err && navigator.onLine !== false) warn = 'This phone couldn’t reach the family Wonder Jar just now.';
+  else if (JAR.at && !JAR.sync || !JAR.has) warn = last ? '' : 'Join Wonder Jar family sync on this phone to see hers here.';
+  return h('div', { class: 'small', 'data-jar': kid, style: 'padding:0 4px;color:' + (warn ? 'var(--warn)' : 'var(--muted)'), text: '🫙 ' + (last ? nm + '’s last happy thought: ' + day(last) : 'No happy thoughts from ' + nm + ' yet') + (warn ? ' · ' + warn : '') });
+}
 async function readBridges(kid) {
   const p = person(kid); if (!p.study) return;
   const ns = p.study === 'adastra' ? 'adastra_' : 'wayfinder_';
@@ -892,10 +947,8 @@ async function readBridges(kid) {
   } catch (e) { BRIDGE.note = null; }
   const pack = await packRecords(), pk = {};
   if (pack && pack.records) { BRIDGE.has.pack = true; for (const id in pack.records) { const r = pack.records[id]; if (r && !r.deleted && r.type === 'workout' && r.member === kid && r.date) pk[r.date] = (pk[r.date] || 0) + (r.min || 0); } }
-  const jarL = readJSON('wonderjar_data'), jarI = await readIDB('wonderjar_db'), jr = {};   // Wonder Jar keeps a copy in IndexedDB too since Dec 17, 2026
-  const jar = jarL || jarI ? { records: Object.assign({}, (jarI && jarI.records) || {}, (jarL && jarL.records) || {}) } : null;
-  if (jar && jar.records) BRIDGE.has.jar = true;
-  if (jar && jar.records) for (const id in jar.records) { const r = jar.records[id]; if (r && !r.deleted && r.type === 'entry' && r.kidId === kid && r.date) jr[r.date] = true; }
+  await readJar(); const jr = JAR.days[kid] || {};
+  if (JAR.has) BRIDGE.has.jar = true;
   Object.assign(BRIDGE, { at: Date.now(), study: st, reading: rd, pack: pk, jar: jr });
 }
 function autoProgress(r) {   // minutes so far (or 1/0 for the Pack and the Jar)
@@ -925,8 +978,8 @@ function shareSchool(kid) {
 function applyAuto(kid) {
   if (PREVIEW || Local.get('me', '') !== kid || !BRIDGE.at) return;
   const today = AZ.today();
-  [today, AZ.addDays(today, -1)].forEach(date => listFor(kid, date).concat(bonusStudy(kid, date) || []).forEach(r => { if (r.auto && !isDone(r) && autoMet(r)) patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: Math.min(Date.now(), AZ.at(date, '23:59')), earned: r.merit, auto_done: true })); }));
-  habitSync(kid);
+  [today, AZ.addDays(today, -1)].forEach(date => listFor(kid, date).concat(bonusStudy(kid, date) || []).forEach(r => { if (r.auto && r.auto !== 'jar' && !isDone(r) && autoMet(r)) patch(r.id, Object.assign({}, stripVirtual(r), { status: 'done', finishedAt: Math.min(Date.now(), AZ.at(date, '23:59')), earned: r.merit, auto_done: true })); }));
+  applyJar(kid); habitSync(kid);
 }
 
 // ───────────────────────── Next up: parent-sent first, then soonest due, then the bigger reward
@@ -2514,7 +2567,7 @@ PARENT_VIEWS.check = function (app) {
     const mine = items.filter(r => r.kid === k.id);
     col.appendChild(h('div', { class: 'between', style: 'gap:8px' }, h('div', { class: 'eyebrow' }, swatch(k.id), k.name + ' · ' + doneT.length + ' done · ' + todo.length + ' to go' + (todo.filter(r => urgency(r) === 'late').length ? ' · ' + todo.filter(r => urgency(r) === 'late').length + ' late' : '')),
       mine.length ? h('button', { class: 'btn good', style: 'min-height:40px;padding:0 12px;flex:none;font-size:13px', onclick: () => { mine.forEach(r => patch(r.id, Object.assign({}, stripVirtual(r), { verified: true, verifiedBy: me(), quality: r.auto_done ? r.quality : r.quality || 'good' }))); render(); toast(k.name + ': all good · ' + mine.length + ' confirmed'); } }, '✓ All good · ' + mine.length) : null));;
-    col.appendChild(phoneLine(k.id));
+    col.appendChild(phoneLine(k.id)); { const jl = jarLine(k.id); if (jl) col.appendChild(jl); }
     col.appendChild(morningNoteBox(k.id));
     const l = h('div', { class: 'list', style: 'border-left:6px solid ' + kidColor(k.id) });
     doneT.forEach(r => l.appendChild(doneRow(r)));
@@ -2605,7 +2658,8 @@ function todoRow(r) {
   return h('button', { class: 'item' + (u ? ' ' + u : ''), onclick: () => parentTaskSheet(r) }, h('span', { class: 'dot', style: 'border-color:var(--edge)' }), h('span', { class: 't' }, h('b', null, u ? h('span', { class: 'flag ' + u, text: u === 'late' ? 'LATE' : 'DUE SOON' }) : null, r.title), h('span', { text: meta.join(' · ') })), h('span', { class: 'amt dim', text: fmtPay(r, payNow(r)) }));
 }
 // Is her phone syncing? Each girl's phone leaves a heartbeat, so a parent can tell "she hasn't done it" from "her phone isn't sending"
-function heartbeat(kid) { if (PREVIEW || !Sync.on() || isParent(kid)) return; const p = get('phone_' + kid); if (p && Date.now() - p.at < 10 * 60000 && p.v === APP_VERSION) return; put({ id: 'phone_' + kid, type: 'phone', kid, at: Date.now(), v: APP_VERSION }); }
+function heartbeat(kid) { if (PREVIEW || !Sync.on() || isParent(kid)) return; const p = get('phone_' + kid), jar = JAR.has || JAR.sync ? lastDay(JAR.own[kid]) : null;   // its last happy thought (the date) and whether her Jar is in family sync
+  if (p && Date.now() - p.at < 10 * 60000 && p.v === APP_VERSION && p.jar === jar && p.jarSync === JAR.sync) return; put({ id: 'phone_' + kid, type: 'phone', kid, at: Date.now(), v: APP_VERSION, jar, jarSync: JAR.sync }); }
 function phoneLine(kid) {
   const p = get('phone_' + kid), nm = person(kid).name;
   if (!p) return h('div', { class: 'small muted', style: 'padding:0 4px', text: 'No word from ' + nm + '’s phone yet. If she’s ticking things off and they don’t show here, her phone may not be in family sync: open the join link on it.' });
@@ -3406,13 +3460,13 @@ async function boot() {
   if (!PREVIEW) {
     housekeeping();
     if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); }
+    if (Sync.on()) { const okPull = await Sync.pull(); if (okPull) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); migrateV51(); await parentJar(); } if (!isParent(id)) { applyAuto(id); heartbeat(id); } } else { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); }
     accrueInterest(); driveCheck();
     render(); cheerPop();
   }
 }
 setInterval(() => { if (TICK && VIEW === 'task') TICK(); }, 1000);
-setInterval(async () => { if (PREVIEW || document.visibilityState !== 'visible' || !parentMode() || !Sync.on()) return; if (await Sync.pull() && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 120000);
+setInterval(async () => { if (PREVIEW || document.visibilityState !== 'visible' || !parentMode() || !Sync.on()) return; if (!await Sync.pull()) return; await parentJar(); if (!document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 120000);
 setInterval(async () => { if (PREVIEW || PEEK || document.visibilityState !== 'visible' || !me() || parentMode() || !Sync.on()) return;   // her phone, while Stitch is open: a reward or a new task shows within a minute (v49)
   if (await Sync.pull() && VIEW !== 'task' && VIEW !== 'close' && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); cheerPop(); }, 60000);
 setInterval(() => { if (VIEW !== 'task' && !document.querySelector('.modal-overlay') && !document.activeElement.matches('input,textarea,select')) render(); }, 60000);
@@ -3420,7 +3474,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || PREVIEW || PEEK) return;
   const id = realMe(); if (!id) return;
   if (!isParent(id)) { await readBridges(id); applyAuto(id); shareSchool(id); }
-  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); if (!isParent(id)) applyAuto(id); }
+  if (await Sync.pull()) { migrateV31(); migrateV32(); migrateV34(); migrateV38(); migrateV43(); migrateV44(); migrateV48(); migrateV51(); await parentJar(); if (!isParent(id)) applyAuto(id); }
   accrueInterest(); driveCheck();
   if (!isParent(id)) heartbeat(id);
   if (!document.querySelector('.modal-overlay')) render();
