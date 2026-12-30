@@ -37,7 +37,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `adjust` | a parent's Bank change: `kind` `merit`/`usd`/`screen`, signed `amt`, `reason` (shown in her ledger) |
 | `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
 | `phone` | `phone_<kid>`: her phone's heartbeat (`at`, `v` = APP_VERSION), written on open at most every 10 min when sync is on |
-| `interest` | `int_<kid>_<Monday>`: one per girl per week, `cents`, `base` (her savings then), `rate`, `at` (that Sunday 8 PM) |
+| `interest` | `int_<kid>_<yyyy-mm>`: one per girl per month since v52, `cents`, `base` (her savings then), `rate`, `month`, `at` (the last day, 8 PM). Older ones are `int_<kid>_<Monday>` with `week`; read them through `interests()` |
 | `checkin` | `ck_<kid>_<date>_am` / `_pm` (3 tokens) and `ck_<kid>_<Monday>_week` (25), written only on her own phone by `habitSync` (v47) |
 | `close` / `film` / `mnote` | `close_<kid>_<date>`: she closed her day; `film_<kid>_<key>`: a cartoon watched to the end; `mnote_<kid>_<date>_<by>`: a parent's note for that morning, `seen` when she hearts it (v47) |
 | `breaks` | singleton `school_breaks`: `list` of `{ id, name, from, back (first day back, not included), kids, rest: [task ids], bonus }` (v45; `bonus` v46: tokens a day, missing = 5, 0 = off) |
@@ -273,6 +273,11 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - A routine paused by hand and picked to rest is made Active on Save, so it returns after the break. A break stays on Routines for 14 days after it ends, so a wrong date can be fixed; older ones stay in the record (their days must not turn into misses).
 - Her Today and Tonight's check say what's resting and until when. Her School card hides while Study time rests, unless a test is coming.
 - **Not quite on signed-off homework** also clears the sign-off, so it needs a new one when she ticks it again.
+
+## v52 (Dec 30, 2026): interest once a month
+
+- **Interest is paid monthly** (Chris: “Interest should be paid per month”; it was every Sunday, so 2% a week). `interestPct` (still 2) now means **a month**: at 8 PM on the last day, on what's locked in then. The first monthly payday is **Jan 31, 2027** (`INT_MONTH`). Sundays through Dec 27 stay paid; `interests()` ignores a weekly record from `INT_FROM` on (a phone still on an older version), so **never read `all('interest')` directly**.
+- Projections still step by week; `paydayIn(i, day)` says whether a month end lands in that week. Used by the goal planner, the calculator, the what-if, and the saver twin. Older notes that say “every Sunday” or “2% a week” for interest are history.
 
 ## v51 (Dec 29, 2026): happy thoughts from any phone, school paused to Jan 4
 
