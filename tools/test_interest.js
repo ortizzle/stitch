@@ -28,6 +28,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(await p.evaluate(() => { accrueInterest(); const r = DB.records['int_sedona_2026-12-21']; return r && r.base === 920 && r.cents === 18; }), 'week 2: 2% on $9.20 still locked (the $1 asked out earns nothing)');
   // cap setting
   ok(await p.evaluate(() => { const c = get('settings') || { id: 'settings', type: 'settings', v: {} }; put(Object.assign({}, c, { v: Object.assign({}, c.v, { interestCapDollars: 5 }) })); const v = interestFor(2000); put(Object.assign({}, c, { v: Object.assign({}, c.v, { interestCapDollars: 0 }) })); return v === 10 && interestFor(2000) === 40; }), 'a cap, when set, limits interest; 0 means no cap');
+  // the $100 limit (v55): the default, set once on a family that had none, and a parent's own choice afterwards stays
+  ok(await p.evaluate(() => { const c = get('settings'), set = n => put(Object.assign({}, get('settings'), { v: Object.assign({}, c.v, { interestCapDollars: n }) })), at = () => settings().interestCapDollars, out = [DEFAULTS.interestCapDollars === 100];
+    delete DB.records.seeded_v55; set(0); migrateV55(); out.push(at() === 100, interestFor(10000) === 200, interestFor(25000) === 200, interestFor(4000) === 80);
+    set(0); migrateV55(); out.push(at() === 0); delete DB.records.seeded_v55; set(250); migrateV55(); out.push(at() === 250);
+    set(100); let v = 10000; for (let i = 0; i < 52; i++) v += interestFor(v); out.push(v === 20400, capTail() === ' on the first $100'); set(0); out.push(capTail() === ''); set(100); return out.every(Boolean) || JSON.stringify(out); }) === true, 'interest is on the first $100: $2 a week at most, set once, and a parent can change it');
   // Today cheer, goal card line, chart
   await p.clock.setSystemTime(new Date('2026-12-28T15:00:00Z')); // Mon 8 AM
   await p.evaluate(() => go('today')); await p.waitForTimeout(200);
@@ -41,7 +46,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(/interest gets you to Earbuds \d+ weeks? sooner/.test(t), 'it says how much sooner interest gets her there');
   ok(await p.evaluate(() => { const svg = document.querySelector('#goal svg[role=img]'); return svg && svg.querySelectorAll('rect[fill="#E3A21A"]').length >= 1 && svg.querySelectorAll('rect[fill="#1F7A55"]').length >= 2 && /interest/.test(svg.getAttribute('aria-label')); }), 'the chart stacks interest on her deposits');
   ok(/You put in \$9\b/.test(t) && /Interest earned \$0\.38/.test(t) && /Interest \$0\.38/.test(t), 'the legend names both parts with their amounts (chart and goal bar)');
-  ok(await p.evaluate(() => { const r = project('sedona', 1000, 52); return r.put === 52000 && r.int > 30000 && r.bal === r.put + r.int + bank('sedona').saved; }), 'the projection adds up: deposits + interest + what she has');
+  ok(await p.evaluate(() => { const r = project('sedona', 1000, 52); return r.put === 52000 && r.int > 8000 && r.int < 10400 && r.bal === r.put + r.int + bank('sedona').saved; }), 'the projection adds up: deposits + interest + what she has');
   await p.click('#goal .chip:has-text("$10 a week")'); await p.waitForTimeout(100);
   ok(/In a year you’d have \$[\d,]+, and \$[\d,]+ of it is interest the bank paid you/.test(await p.locator('#goal').innerText()) && /In 6 months:/.test(await p.locator('#goal').innerText()), 'the goal card shows where saving $10 a week leads');
   await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));

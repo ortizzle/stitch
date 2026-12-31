@@ -19,6 +19,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(/\$53\.06/.test(await box.innerText()) && /earning interest too/.test(await box.innerText()), 'card 2: $50 after 3 weeks is $53.06, and it points out interest on interest'); await shot('2');
   for (let i = 0; i < 13; i++) { const x = p.locator('.modal-box button:has-text("Skip 4 weeks")'); if (await x.count()) await x.click(); }
   ok(/After 52 weeks/.test(await box.innerText()) && await p.locator('.modal-box button:has-text("whole year")').isDisabled(), 'it stops at a year');
+  await p.click('.modal-box .chip:has-text("$100")'); for (let i = 0; i < 2; i++) await p.click('.modal-box button:has-text("Next week")');
+  ok(/\$104/.test(await box.innerText()) && /past \$100 the bank adds \$2 every week/.test(await box.innerText()), 'past $100 it says the bank adds $2 a week, not that interest keeps growing'); await shot('2b');
   await p.locator('.modal-box button', { hasText: /^Next$/ }).click(); await p.click('.modal-box button:has-text("the same")');
   ok(/Good guess, but look/.test(await box.innerText()) && /\$8\d\.\d\d.*\$50\.\d\d/.test(await box.innerText()), 'card 3: starting sooner earns more, and a wrong guess is kind'); await shot('3');
   await p.locator('.modal-box button', { hasText: /^Next$/ }).click(); await p.click('.modal-box .chip:has-text("200 tokens")');

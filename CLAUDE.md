@@ -32,7 +32,7 @@ Every record has `id`, `type`, `updatedAt`; change records only through `put` / 
 | `payout` | cash handed over (Stitch only keeps track; it never moves money) |
 | `pitch` | a job a kid proposes with her price; parents approve, counter (`counterCents`, `counterNote`) or decline; approval creates an Extra `x_<pitch>` |
 | `goal` | `goal_<kid>`: savings goal `title`, `cents`, `why`, `plan` (cents a week, v50); `done`, `doneAt` once her savings are used for it |
-| `settings` | singleton `v`: `meritPerDollar` 100 (v48; was 50), `meritPer30` 150, `screenCapMin` 180, `ontime` 5, `kudos` 10, `lockFactor` 1.5, `tRespGreat` 15, `tRespOk` 5, `tEffStrong` 10, `tEffOk` 5, `interestPct` 2, `interestCapDollars` 0 (no cap), `tutorName` (the tutor's name lives only here, in the private Gist, never in the repo) |
+| `settings` | singleton `v`: `meritPerDollar` 100 (v48; was 50), `meritPer30` 150, `screenCapMin` 180, `ontime` 5, `kudos` 10, `lockFactor` 1.5, `tRespGreat` 15, `tRespOk` 5, `tEffStrong` 10, `tEffOk` 5, `interestPct` 2, `interestCapDollars` 100 (v55; 0 = no cap), `tutorName` (the tutor's name lives only here, in the private Gist, never in the repo) |
 | `profile` | `profile_<person>`: chosen theme, and `house`: her Red Rising Color copied from the Howler Pack |
 | `adjust` | a parent's Bank change: `kind` `merit`/`usd`/`screen`, signed `amt`, `reason` (shown in her ledger) |
 | `passcode` | singleton: the parent passcode's SHA-256 hash, set on a parent's phone and synced to every phone |
@@ -274,6 +274,11 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - A routine paused by hand and picked to rest is made Active on Save, so it returns after the break. A break stays on Routines for 14 days after it ends, so a wrong date can be fixed; older ones stay in the record (their days must not turn into misses).
 - Her Today and Tonight's check say what's resting and until when. Her School card hides while Study time rests, unless a test is coming.
 - **Not quite on signed-off homework** also clears the sign-off, so it needs a new one when she ticks it again.
+
+## v55 (Dec 30, 2026): interest on the first $100
+
+- **Interest is paid on the first $100 of savings** (Chris: “let's impose the limit”), so at most $2 a week a girl. Her own money counts toward the same $100. `migrateV55()` (once, `seeded_v55`, after a good pull) sets it where it was 0; the default is 100. A parent can change it in Rates, 0 = no cap.
+- `capTail()` adds “on the first $100” wherever the rate is said; put it in any new wording. The lesson says when she's at the top instead of promising growth.
 
 ## v54 (Dec 30, 2026): earned and possible, interest every Sunday
 
