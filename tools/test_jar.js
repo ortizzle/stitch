@@ -49,6 +49,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(/isn’t in family sync/.test(await A.locator('[data-jar=sedona]').innerText()), 'Tonight says when her Jar isn’t in family sync');
   jarStatus = 401; await reopen(A); await A.evaluate(() => { put(Object.assign({}, get('phone_sedona'), { jarSync: true })); go('check'); }); await A.clock.runFor(200);
   ok(/couldn’t reach the family Wonder Jar/.test(await A.locator('[data-jar=sedona]').innerText()), 'a refused key is said plainly');
+  // a question a parent wrote in the Jar shows when she closes her day; one for another night doesn't
+  jarStatus = 200; const Q = (id, who, date, text, x) => { jar.records[id] = Object.assign({ id, type: 'question', who, date, text, by: 'dad', updatedAt: T('2026-12-29', '12:00') }, x); };
+  Q('q1', 'girls', '2026-12-29', 'What was the best snow today?'); Q('q2', 'sedona', '2026-12-29', 'For Sedona only?'); Q('q3', 'river', '2026-12-30', 'Tomorrow’s?'); Q('q4', 'river', '2026-12-29', 'Removed?', { deleted: true });
+  const R = await phone('River', true); await R.evaluate(() => Sync.save()); await reopen(R); await R.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(o => o.remove()); go('close'); }); await R.clock.runFor(300);
+  const qt = await R.locator('[data-question]').innerText(); ok(/A question from Dad/i.test(qt) && /best snow today/.test(qt), 'closing the day shows Dad’s question for tonight: ' + qt.split('\n').slice(0, 2).join(' | '));
+  if (SHOT) await R.screenshot({ path: SHOT + '/ownq-stitch.png' });
+  await R.evaluate(() => Sync.save()); ok(!/best snow/.test(JSON.stringify(gist)) && jarWrites === 0, 'it’s only read: not copied into Stitch’s records, nothing written to the Jar');
   // a family with no break set yet
   gist = { records: {} }; const B = await phone('Kat', false); await B.evaluate(() => Sync.save()); await reopen(B);
   ok(await B.evaluate(() => breaks().length === 1 && listFor('river', '2026-12-30').every(r => !/homework|study/.test(r.taskId))), 'with no break set, one is added');

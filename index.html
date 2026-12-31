@@ -326,7 +326,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v56 · one question a night';
+const APP_VERSION = 'v57 · questions from Mom and Dad';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -890,8 +890,8 @@ async function packRecords() {
 }
 // The Wonder Jar's family Gist, read only, on every phone (Chris, Dec 29, 2026: "I'm not seeing Sedona's updates for the wonder jar app still").
 // Her own phone used to be the only one that could tick a happy thought, and only if she reopened Stitch within a day. Now a parent's phone can too.
-// Only dates are kept here, never a word of what she wrote.
-let JAR = { has: false, sync: false, err: '', at: 0, days: {}, own: {} }, JAR_REMOTE = null;
+// Only dates are kept here, never a word of what she wrote. The one text read is a parent's own question for a night (`question` records, v57).
+let JAR = { has: false, sync: false, err: '', at: 0, days: {}, own: {}, qs: {} }, JAR_REMOTE = null, JAR_Q = null;
 async function readJar() {
   const ls = readJSON('wonderjar_data'), idb = await readIDB('wonderjar_db'), id = readJSON('wonderjar_gist_id') || await readIDB('wonderjar_db', 'gist_id'), tok = readJSON('wonderjar_gist_token') || await readIDB('wonderjar_db', 'gist_token');
   const sync = typeof id === 'string' && !!id && typeof tok === 'string' && !!tok; let err = JAR.err, at = JAR.at;
@@ -901,16 +901,21 @@ async function readJar() {
       const res = await fetch('https://api.github.com/gists/' + id, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP_' + res.status);
       const g = await res.json(), f = g.files && g.files['wonder-jar-data.json'], txt = f ? (f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content) : '{}';
-      JAR_REMOTE = jarDates([JSON.parse(txt || '{}')]); err = '';
+      const j = JSON.parse(txt || '{}'); JAR_REMOTE = jarDates([j]); JAR_Q = { records: jarQuestions([j]) }; err = '';
     } catch (e) { err = String(e.message || e); }   // offline or refused: this phone's own copy still counts
   }
   const own = jarDates([idb, ls]), all_ = {};
   [JAR_REMOTE || {}, own].forEach(src => { for (const rid_ in src) if (!all_[rid_] || src[rid_].u > all_[rid_].u) all_[rid_] = src[rid_]; });
-  JAR = { has: !!(ls || idb || JAR_REMOTE), sync, err, at, days: jarDays(all_), own: jarDays(own) };
+  JAR = { has: !!(ls || idb || JAR_REMOTE), sync, err, at, days: jarDays(all_), own: jarDays(own), qs: jarQuestions([JAR_Q, idb, ls]) };
 }
 function jarDates(stores) {   // { entry id: { kid, date, u (updated), del } }, the newest copy of each
   const out = {};
   stores.forEach(d => { const recs = (d && d.records) || {}; for (const id in recs) { const r = recs[id]; if (r && r.type === 'entry' && r.kidId && r.date && (!out[id] || (r.updatedAt || 0) > out[id].u)) out[id] = { kid: r.kidId, date: r.date, u: r.updatedAt || 1, del: !!r.deleted }; } });
+  return out;
+}
+function jarQuestions(stores) {   // questions Mom or Dad wrote in the Jar's settings, the newest copy of each
+  const out = {};
+  stores.forEach(d => { const recs = (d && d.records) || {}; for (const id in recs) { const r = recs[id]; if (r && r.type === 'question' && (!out[id] || (r.updatedAt || 0) > (out[id].updatedAt || 0))) out[id] = r; } });
   return out;
 }
 function jarDays(entries) { const o = {}; Object.values(entries).forEach(e => { if (!e.del) (o[e.kid] = o[e.kid] || {})[e.date] = e.u; }); return o; }
@@ -1353,8 +1358,8 @@ const KID_CLOSE = function (app) {
   col.append(h('div', { class: 'between' }, h('h1', { text: 'Let’s close your day 🌙' }), h('button', { class: 'btn ghost', style: 'width:44px;padding:0;flex:none', 'aria-label': 'Back to Today', onclick: () => go('today') }, icon(IC.back, 18))));
   const step = (n, ok, t, sub, run) => h(run ? 'button' : 'div', { class: 'item', onclick: run || null }, h('span', { class: 'dot' + (ok ? ' done' : ''), style: ok ? 'color:#fff;font-weight:800' : 'font-weight:800;font-size:13px', text: ok ? '✓' : n }), h('span', { class: 't' }, h('b', { text: t }), h('span', { text: sub })));
   col.appendChild(h('div', { class: 'list' }, step(1, !left, 'Today’s tasks', left ? left + ' still open. Tap to finish them, or close anyway.' : 'All done. Nice work.', left ? () => go('today') : null), step(2, jar, 'One happy thought', jar ? 'It’s in your Wonder Jar' : 'Your Wonder Jar · just for you'), step(3, saw, f.n != null ? 'Chapter ' + (f.n + 1) + ': ' + f.title : 'Tonight’s cartoon', f.n != null ? 'The Runaway Thread' : 'A new joke every night')));
-  const q = WonderQ.tonight(kid, today);   // questions.js: the same one her Wonder Jar opens with
-  if (!jar) col.appendChild(h('div', { style: 'background:#2C2350;color:#fff;border-radius:16px;padding:16px;display:grid;gap:10px', 'data-question': '1' }, h('span', { class: 'small', style: 'color:#D5CDF2', text: 'Tonight’s question' }), h('div', { style: 'font:700 21px/1.25 var(--head)', text: q }), h('button', { class: 'btn big', style: 'background:#F2B233;color:#3D2600', onclick: () => openApp('../wonder-jar/?kid=' + kid) }, 'Add it to my Wonder Jar ›'), h('span', { class: 'small', style: 'color:#D5CDF2', text: 'Any happy thought counts. Stitch never sees what you write.' })));
+  const own = WonderQ.family(kid, today, JAR.qs), q = WonderQ.tonight(kid, today, JAR.qs);   // questions.js: the same one her Wonder Jar opens with
+  if (!jar) col.appendChild(h('div', { style: 'background:#2C2350;color:#fff;border-radius:16px;padding:16px;display:grid;gap:10px', 'data-question': '1' }, h('span', { class: 'small', style: 'color:#D5CDF2', text: own ? 'A question from ' + (own.by === 'dad' ? 'Dad' : own.by === 'mom' ? 'Mom' : 'Mom and Dad') : 'Tonight’s question' }), h('div', { style: 'font:700 21px/1.25 var(--head)', text: q }), h('button', { class: 'btn big', style: 'background:#F2B233;color:#3D2600', onclick: () => openApp('../wonder-jar/?kid=' + kid) }, 'Add it to my Wonder Jar ›'), h('span', { class: 'small', style: 'color:#D5CDF2', text: 'Any happy thought counts. Stitch never sees what you write.' })));
   col.appendChild(h('button', { class: 'btn big' + (jar ? '' : ' ghost'), onclick: () => watchFilm(kid, f, true) }, '🎬 Watch tonight’s cartoon'));
   col.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => closeDay(kid) }, 'Skip it and finish my day'));
 };
