@@ -128,6 +128,7 @@ body[data-theme="clean"].kidmode .next .k{color:var(--mine-ink)}
 .places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .place{background:var(--card);border-radius:14px;padding:10px 12px}
 .place.none .pl-v{color:var(--muted)}
+.place.tap{border:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;box-shadow:inset 0 0 0 1.5px var(--cash)}
 .pl-l{font-size:13px;font-weight:700;white-space:nowrap}
 .pl-v{font-family:var(--head);font-size:20px;font-weight:700;white-space:nowrap}
 .pl-s{font-size:12.5px;color:var(--muted)}
@@ -324,7 +325,7 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v52 · monthly interest, a lesson, her own money';
+const APP_VERSION = 'v53 · cash into savings in one step';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1620,13 +1621,38 @@ KID_VIEWS.bank = function (app) {   // direction B (Chris, Dec 18, 2026: "the ba
   col.appendChild(statement(kid, b));
 };
 const BANK_ACTS = [{ id: 'save', ic: '🎯', label: 'Save', bg: '#E6F4EC' }, { id: 'usd', ic: '💵', label: 'Cash', bg: '#E6F4EC' }, { id: 'screen', ic: '📺', label: 'Screen', bg: '#ECECFF' }, { id: 'plan', ic: '🧮', label: 'Plan', bg: '#FFF4DC' }];
+function openWithdraw(to) { CTX.wd = { to, n: 1 }; render(); setTimeout(() => { const el = document.getElementById('withdraw'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 30); }
+function saveFrom(kid) {   // Save: from her tokens, or from cash she hasn't collected (Chris, Dec 31, 2026). With no cash it goes straight to tokens
+  const b = bank(kid), unit = wOpt('save').unit(), can = b.merit >= unit, more = unit - b.merit;
+  if (b.cents < 1) { if (can) openWithdraw('save'); else toast('You need ' + more + ' more tokens for ' + swapAmt('save', 100) + '. Keep going!'); return; }
+  sheet('Save from what?', (box, close) => {
+    const row = (id, ic, l, sub, on, go) => h('button', { class: 'btn ghost', 'data-from': id, style: 'min-height:64px;justify-content:flex-start;text-align:left', disabled: !on, onclick: () => { close(); go(); } }, h('span', { style: 'display:flex;align-items:center;gap:12px' }, h('span', { style: 'font-size:26px', 'aria-hidden': 'true', text: ic }), h('span', { style: 'display:flex;flex-direction:column' }, h('b', { text: l }), h('span', { class: 'small muted', text: sub }))));
+    box.append(row('cash', '💵', 'From my cash', 'You have ' + money(b.cents) + ' to collect', true, () => cashSheet(kid)),
+      row('tokens', '🪙', 'From my tokens', can ? 'You have ' + b.merit.toLocaleString() + ' tokens' : more + ' more tokens to save ' + money(100), can, () => openWithdraw('save')));
+  });
+}
+function cashSheet(kid) {   // cash she hasn't collected: move it to savings, or keep it as cash (Chris, Dec 31, 2026). The whole amount to start, − / + by the dollar
+  const have = bank(kid).cents, g = get_goal(kid), pct = settings().interestPct; if (have < 1) return;
+  const amts = []; for (let c = 100; c <= have; c += 100) amts.push(c); if (have % 100) amts.push(have);
+  let n = amts.length;
+  sheet('Your ' + money(have) + ' cash', (b, close) => {
+    const box = h('div', { class: 'stack' });
+    const draw = () => { const c = amts[n - 1], after = bank(kid).saved + c;
+      clear(box).append(stepper(money(c), c === have ? 'all of it' : money(have - c) + ' stays as cash', n, amts.length, d => { n = Math.max(1, Math.min(amts.length, n + d)); draw(); }),
+        h('div', { class: 'small', style: 'font-weight:600;color:var(--cash)', text: 'Your savings would be ' + money(after) + (g ? ' of ' + money(g.cents) + ' for ' + g.title + ' (' + Math.min(100, Math.floor(after / g.cents * 100)) + '%).' : '.') }),
+        h('button', { class: 'btn big good', onclick: () => { if (c > bank(kid).cents) { close(); render(); toast('Your cash just changed. Have another look.'); return; } close(); cashToSavings(kid, c); } }, 'Move ' + money(c) + ' to savings')); };
+    draw(); b.append(h('div', { class: 'muted', text: 'Move it to savings, or keep it as cash?' }), box, h('button', { class: 'btn ghost', onclick: close }, 'Keep it as cash'),
+      h('div', { class: 'small muted', text: (pct > 0 ? 'Savings earn ' + pct + '% a month. ' : '') + 'Taking money out early needs Mom or Dad.' }));
+  });
+}
 function bankActions(kid) {   // four round buttons: what she can do with her Merit
   const b = bank(kid), on = CTX.wd && CTX.wd.to;
   return h('div', { class: 'acts' }, BANK_ACTS.map(a => h('button', { class: 'act' + (on === a.id ? ' on' : ''), 'aria-pressed': on === a.id ? 'true' : 'false', onclick: () => {
     if (a.id === 'plan') { calcSheet(kid); return; }
     if (on === a.id) { CTX.wd = null; render(); return; }
+    if (a.id === 'save') { saveFrom(kid); return; }
     const w = wOpt(a.id); if (b.merit < w.unit()) { toast('You need ' + (w.unit() - b.merit) + ' more tokens for ' + swapAmt(a.id, w.get) + '. Keep going!'); return; }
-    CTX.wd = { to: a.id, n: 1 }; render(); setTimeout(() => { const el = document.getElementById('withdraw'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 30);
+    openWithdraw(a.id);
   } }, h('span', { class: 'ci', style: 'background:' + a.bg, 'aria-hidden': 'true', text: a.ic }), h('span', { class: 'cl', text: a.label }))));
 }
 function statement(kid, b) {   // her bank statement (Chris, Dec 29, 2026: "like an adult they should get transaction statements clearly"): started with, in, out, now; then every line by day with the balance after it
@@ -1698,12 +1724,12 @@ function tokenFlow(b, from) {   // tokens in and out by place, from a date on (o
 function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString(); }
 function bankHero(kid) {   // her balance on a card in her Color (direction B), then the other places her money is
   const b = bank(kid), t = earnedOn(kid, AZ.today()), cash = Math.max(0, b.cents), scr = Math.max(0, b.screen);
-  const place = (ic, l, v, sub, on) => h('div', { class: 'place' + (on ? '' : ' none') }, h('div', { class: 'pl-l', text: ic + ' ' + l }), h('div', { class: 'pl-v', text: v }), h('div', { class: 'pl-s', text: sub }));
+  const place = (ic, l, v, sub, on, tap) => h(tap ? 'button' : 'div', tap ? { class: 'place tap', 'data-cash': '1', 'aria-label': l + ' ' + v + ' ' + sub + '. Move it to savings', onclick: tap } : { class: 'place' + (on ? '' : ' none') }, h('div', { class: 'pl-l', text: ic + ' ' + l }), h('div', { class: 'pl-v', text: v }), h('div', { class: 'pl-s', text: sub }));
   return h('div', { class: 'stack', style: 'gap:10px' }, h('div', { class: 'bankhero', style: 'background:' + kidColor(kid) },
     h('div', { class: 'between' }, h('div', { class: 'bh-k', text: person(kid).name.toUpperCase() + '’S BANK' }), h('div', { class: 'bh-pill', text: '+' + t.merit + ' today' })),
     h('div', { class: 'bh-v' }, b.merit.toLocaleString(), h('span', { text: ' tokens to spend' })),
     h('div', { class: 'bh-s', text: b.merit > 0 ? 'That could be ' + couldBe(b.merit).replace(' or ', ', or ') : 'Finish a task to start earning.' })),
-    h('div', { class: 'places' }, place('🔒', 'Savings', money(b.saved), 'locked in', b.saved > 0), place('💵', 'Cash', money(cash), 'to collect', cash > 0), place('📺', 'Screen', mins(scr), 'to book', scr > 0)));
+    h('div', { class: 'places' }, place('🔒', 'Savings', money(b.saved), 'locked in', b.saved > 0), place('💵', 'Cash', money(cash), cash > 0 ? 'to collect ›' : 'to collect', cash > 0, cash > 0 ? () => cashSheet(kid) : null), place('📺', 'Screen', mins(scr), 'to book', scr > 0)));
 }
 function flowCard(kid) {   // earned, minus where it went, equals what's left (direction B), this week beside all time
   const b = bank(kid), wk = tokenFlow(b, AZ.weekKey(AZ.today())), ever = tokenFlow(b);
@@ -1863,10 +1889,10 @@ function ownPart(kid) {   // walked in order: how much of her savings is still h
   const ev = [], live = x => x.kid === kid && x.status !== 'no' && x.status !== 'cancel'; let own = 0, bal = 0, cash = 0;
   all('own').filter(live).forEach(o => { if (o.dir === 'in' ? o.status === 'ok' : true) ev.push([ownAt(o), o.dir, o.cents]); });
   if (!ev.length) return { own: 0, cash: 0 };
-  all('swap').filter(live).forEach(s => { if (s.to === 'save' && s.status === 'ok') ev.push([s.at, 'save', s.get]); if (s.from === 'save') ev.push([s.at, 'use', s.give]); });
+  all('swap').filter(live).forEach(s => { if (s.to === 'save' && s.status === 'ok') ev.push([s.at, s.from === 'usd' ? 'back' : 'save', s.get]); if (s.from === 'save') ev.push([s.at, 'use', s.give]); });
   interests().filter(live).forEach(r => ev.push([r.at, 'save', r.cents])); all('payout').filter(live).forEach(p => ev.push([p.at, 'paid', p.cents]));
   ev.sort((a, c) => a[0] - c[0]).forEach(([, k, c]) => {
-    if (k === 'in') { own += c; bal += c; } else if (k === 'save') bal += c; else if (k === 'out') { own = Math.max(0, own - c); bal -= c; }
+    if (k === 'in') { own += c; bal += c; } else if (k === 'save') bal += c; else if (k === 'back') { const mine = Math.min(cash, c); cash -= mine; own += mine; bal += c; } else if (k === 'out') { own = Math.max(0, own - c); bal -= c; }
     else if (k === 'use') { bal -= c; const left = Math.max(0, Math.min(own, bal)); cash += own - left; own = left; } else cash = Math.max(0, cash - c); });
   return { own, cash };
 }
@@ -2178,7 +2204,7 @@ h('div', { class: 'small', text: b.saved > 0 ? ni.day + ': +' + money(ni.cents) 
   }
   if (settings().interestPct > 0) card.appendChild(h('button', { class: 'btn link', style: 'align-self:flex-start;min-height:44px;padding:0', 'aria-expanded': CTX.grow ? 'true' : 'false', onclick: () => { CTX.grow = !CTX.grow; render(); } }, CTX.grow ? 'Hide how your savings grow' : '🌱 How your savings grow ›'));
   if (pct >= 100) card.appendChild(h('button', { class: 'btn big good', disabled: b.heldSaved > 0, onclick: () => askFromSavings(kid, g.cents, g.title) }, b.heldSaved ? 'Asked · waiting for Mom or Dad' : 'Use my savings for ' + g.title));
-  else if (b.merit >= settings().meritPerDollar) card.appendChild(h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => { CTX.wd = { to: 'save', n: 1 }; render(); setTimeout(() => { const w = document.getElementById('withdraw'); if (w) w.scrollIntoView({ block: 'center' }); }, 0); } }, 'Add to savings'));
+  else if (b.merit >= settings().meritPerDollar || b.cents > 0) card.appendChild(h('button', { class: 'btn ghost', style: 'border-color:var(--cash)', onclick: () => saveFrom(kid) }, 'Add to savings'));
   const early = b.saved - ownPart(kid).own;
   if (early >= 100 && pct < 100) card.appendChild(h('button', { class: 'btn link', style: 'align-self:center', onclick: () => sheet('Take money out early?', (body, close) => {
     let n = 1; const max = Math.floor(early / 100), why = h('input', { class: 'f', placeholder: 'What do you need it for?' }), box = h('div');

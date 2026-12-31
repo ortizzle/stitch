@@ -50,7 +50,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // savings: lock Merit toward a goal
   await p.evaluate(() => { put({ id: 'goal_river', type: 'goal', kid: 'river', title: 'Earbuds', cents: 1600 }); CTX.wd = null; go('bank'); }); await p.waitForTimeout(150);
   ok(/\$0 \/ \$16/.test(await txt()) && /You put in \$0\b/.test(await txt()), 'the goal counts only locked savings');
-  await p.click('.act:has-text("Save")'); await p.waitForTimeout(100);
+  await p.click('.act:has-text("Save")'); await p.waitForTimeout(100); await p.click('[data-from=tokens]'); await p.waitForTimeout(100);
   ok(/Save for Earbuds · how much\?/.test(await p.locator('#withdraw').innerText()), 'Save is named for her goal');
   for (let i = 0; i < 3; i++) await p.click('#withdraw button[aria-label="More"]');
   ok(/Your savings would be \$4/.test(await p.locator('#withdraw').innerText()), 'it shows where her savings would be');
