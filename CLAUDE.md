@@ -275,6 +275,11 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - Her Today and Tonight's check say what's resting and until when. Her School card hides while Study time rests, unless a test is coming.
 - **Not quite on signed-off homework** also clears the sign-off, so it needs a new one when she ticks it again.
 
+## v56 (Dec 31, 2026): one question a night
+
+- **Closing the day asks the same question her Wonder Jar opens with** (Chris: “a lot of the same or similar questions”). `NIGHT_Q` is gone; `questions.js` (`WonderQ.tonight(kid, date)`) is an unchanged copy of the Wonder Jar's file: edit it there, then copy it here. 56 questions, 30 new, none back within 55 nights.
+- Test: in `tools/test_habit.js`.
+
 ## v55 (Dec 30, 2026): interest on the first $100
 
 - **Interest is paid on the first $100 of savings** (Chris: “let's impose the limit”), so at most $2 a week a girl. Her own money counts toward the same $100. `migrateV55()` (once, `seeded_v55`, after a good pull) sets it where it was 0; the default is 100. A parent can change it in Rates, 0 = no cap.
@@ -339,7 +344,7 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 
 - **Why** (Chris asked about rewarding opening the app, to build a habit): opening earns nothing, ticking does. `HABIT` holds every number. **Morning check-in**: any task ticked by 7:00 on school days (they leave then; breakfast is 6:30), 11:00 on weekends, breaks and story nights (`habitCut`). **Evening**: a tick, or closing her day, from 5 PM. Both = a good day; **5 good days of Mon–Sun = +25**. A miss is an empty dot: never a streak that resets, never tokens taken away. Dec 23–27 is a practice week (check-ins pay, no +25). Only her own Undo takes a check-in back; a parent's Not quite doesn't.
 - `checkin` counts in `bank`, `earnedOn`, the statement and the weekly totals: a new earning type has to be added to all of them.
-- **Closing the day** (`KID_VIEWS.close`): one question a night (`NIGHT_Q`) → Wonder Jar → the cartoon → Day complete. Her last task after 5 PM opens it once (`maybeClose`). Open tasks never lock it. **The cartoon plays every night, happy thought or not** (Chris), so the jar stays something she wants to do. Stitch still reads only the jar's date.
+- **Closing the day** (`KID_VIEWS.close`): one question a night (`WonderQ.tonight`, v56) → Wonder Jar → the cartoon → Day complete. Her last task after 5 PM opens it once (`maybeClose`). Open tasks never lock it. **The cartoon plays every night, happy thought or not** (Chris), so the jar stays something she wants to do. Stitch still reads only the jar's date.
 - **`cartoons.js`** (`Film`): SVG art, the player, `STORY` (The Runaway Thread, 12 chapters, Dec 23 – Jan 3, each sews a patch on her quilt) and `JOKES` (60, same one for both girls each night). A beat is `[who | null, words, { do, to, put, on, off }]`. Chapters open at 5 PM on their night, play in order, and can be caught up until Jan 10 (`filmTonight`). Parents watch any of them from Settings. Keep it gentle: nothing about bodies or weight, and nothing for or against Santa.
 - Parents leave **a note for the morning** at Tonight (`morningNoteBox`).
 - Left out on purpose: a shared reward for both girls (one could feel blamed). **Next idea:** the girls draw their own 4-frame cartoons, a parent approves, and it becomes her sister's surprise.

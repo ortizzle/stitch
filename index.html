@@ -322,10 +322,11 @@ body[data-theme="diner"] .card,body[data-theme="diner"] .list,body[data-theme="d
 <nav id="nav"><div class="in"></div></nav>
 <script src="ortiz-drive.js"></script>
 <script src="cartoons.js"></script>
+<script src="questions.js"></script>
 <script>
 'use strict';
 // ───────────────────────── helpers
-const APP_VERSION = 'v55 · interest on the first $100';
+const APP_VERSION = 'v56 · one question a night';
 function kids(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(x => kids(el, x)); return; } el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c))); }
 function h(tag, attrs) {
   const el = document.createElement(tag);
@@ -1332,7 +1333,6 @@ function closeCard(kid) {   // on Today: a teaser by day, the way in from 5 PM, 
   if (open) return row('Close your day', 'One happy thought, then ' + (st ? 'chapter ' + (f.n + 1) + ': ' + f.title : 'tonight’s cartoon') + '.', () => go('close'), true);
   return st ? row('Tonight at 5: ' + (Film.STORY.some(x => x.date < today && !filmSeen(kid, x)) ? 'your story continues' : 'chapter ' + (f.n + 1)), f.title + ' · ' + storyHas(kid).length + ' of ' + Film.STORY.length + ' patches so far', () => storySheet(kid)) : null;
 }
-const NIGHT_Q = ['What made you laugh today, even a little?', 'Who was kind to you today?', 'What’s one thing you’re glad happened?', 'What did you do today that was hard at first?', 'What’s something small that felt nice?', 'Who did you help today, and how?', 'What’s something new you noticed today?', 'What are you proud of from today?', 'What was the coziest part of your day?', 'What would you like to do again tomorrow?', 'What did somebody say that you want to remember?', 'What’s one thing about our family you liked today?', 'What tasted, smelled or sounded really good today?', 'What surprised you today?', 'When did you feel most like yourself today?', 'What’s something you made or fixed today?', 'What was the best five minutes of today?', 'What made one of the dogs funny today?', 'What did you learn today that you didn’t know yesterday?', 'What are you looking forward to?', 'If today were a color, which one, and why?'];
 function closeDay(kid) {
   if (PEEK) return peekRefuse(); const today = AZ.today(), id = 'close_' + kid + '_' + today;
   if (!get(id)) { put({ id, type: 'close', kid, date: today, at: Date.now() }); habitSync(kid); confetti(); } go('close');
@@ -1353,7 +1353,7 @@ const KID_CLOSE = function (app) {
   col.append(h('div', { class: 'between' }, h('h1', { text: 'Let’s close your day 🌙' }), h('button', { class: 'btn ghost', style: 'width:44px;padding:0;flex:none', 'aria-label': 'Back to Today', onclick: () => go('today') }, icon(IC.back, 18))));
   const step = (n, ok, t, sub, run) => h(run ? 'button' : 'div', { class: 'item', onclick: run || null }, h('span', { class: 'dot' + (ok ? ' done' : ''), style: ok ? 'color:#fff;font-weight:800' : 'font-weight:800;font-size:13px', text: ok ? '✓' : n }), h('span', { class: 't' }, h('b', { text: t }), h('span', { text: sub })));
   col.appendChild(h('div', { class: 'list' }, step(1, !left, 'Today’s tasks', left ? left + ' still open. Tap to finish them, or close anyway.' : 'All done. Nice work.', left ? () => go('today') : null), step(2, jar, 'One happy thought', jar ? 'It’s in your Wonder Jar' : 'Your Wonder Jar · just for you'), step(3, saw, f.n != null ? 'Chapter ' + (f.n + 1) + ': ' + f.title : 'Tonight’s cartoon', f.n != null ? 'The Runaway Thread' : 'A new joke every night')));
-  const q = NIGHT_Q[Math.floor(AZ.at(today, '12:00') / 864e5) % NIGHT_Q.length];
+  const q = WonderQ.tonight(kid, today);   // questions.js: the same one her Wonder Jar opens with
   if (!jar) col.appendChild(h('div', { style: 'background:#2C2350;color:#fff;border-radius:16px;padding:16px;display:grid;gap:10px', 'data-question': '1' }, h('span', { class: 'small', style: 'color:#D5CDF2', text: 'Tonight’s question' }), h('div', { style: 'font:700 21px/1.25 var(--head)', text: q }), h('button', { class: 'btn big', style: 'background:#F2B233;color:#3D2600', onclick: () => openApp('../wonder-jar/?kid=' + kid) }, 'Add it to my Wonder Jar ›'), h('span', { class: 'small', style: 'color:#D5CDF2', text: 'Any happy thought counts. Stitch never sees what you write.' })));
   col.appendChild(h('button', { class: 'btn big' + (jar ? '' : ' ghost'), onclick: () => watchFilm(kid, f, true) }, '🎬 Watch tonight’s cartoon'));
   col.appendChild(h('button', { class: 'btn link', style: 'align-self:center;min-height:44px', onclick: () => closeDay(kid) }, 'Skip it and finish my day'));
