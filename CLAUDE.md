@@ -275,6 +275,10 @@ A redesign with a child psychologist's lens (Chris: “more complete and easy to
 - Her Today and Tonight's check say what's resting and until when. Her School card hides while Study time rests, unless a test is coming.
 - **Not quite on signed-off homework** also clears the sign-off, so it needs a new one when she ticks it again.
 
+## v58 (Jan 1, 2027): questions that come back every year
+
+- `questions.js` copied from the Wonder Jar again: a parent's question can be `yearly`, and the year in its words moves along. Nothing else changed in Stitch.
+
 ## v57 (Dec 31, 2026): questions from Mom and Dad
 
 - **A question Chris or Kat wrote in the Wonder Jar's Settings shows on closing the day too** (“A question from Dad”). `readJar` keeps the Jar's `question` records in `JAR.qs` (memory only, never synced into Stitch) and passes them to `WonderQ.tonight`. Entries still give only their dates. Stitch still never writes to the Jar.
